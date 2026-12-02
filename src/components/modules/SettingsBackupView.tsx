@@ -82,7 +82,7 @@ export const SettingsBackupView: React.FC = () => {
                   ? 'Configured (Sign in with Cloud account)'
                   : 'Offline Local Only'}
             </Badge>
-            {cloudUser && <Badge variant="blue">{cloudUser.email}</Badge>}
+            {cloudUser && <Badge variant="blue">{cloudUser.fullName} (@{cloudUser.username})</Badge>}
           </div>
           {cloudState.schemaError ? (
             <div style={{ padding: '0.65rem', background: 'var(--amber-soft)', color: 'var(--demo-strip-text)', borderRadius: 8, fontSize: '0.85rem', marginBottom: '0.6rem' }}>

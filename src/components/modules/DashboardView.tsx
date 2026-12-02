@@ -120,7 +120,7 @@ export const DashboardView: React.FC = () => {
       <div>
         <PageHeader
           title="Teacher Command Dashboard"
-          subtitle={`Today (${DAYS_OF_WEEK[todayDayIdx]}, ${formatShortDate(todayStr)}) — Monitoring Aarav Sharma (IHS Dubai)`}
+          subtitle={`Today (${DAYS_OF_WEEK[todayDayIdx]}, ${formatShortDate(todayStr)}) — Monitoring Rudra (IHS Dubai)`}
           actions={
             <>
               <button className="btn btn-primary btn-sm" onClick={() => navigate('lesson-notes')}>
@@ -293,7 +293,7 @@ export const DashboardView: React.FC = () => {
               CLASS 6 • IHS DUBAI • {DAYS_OF_WEEK[todayDayIdx].toUpperCase()}
             </span>
             <h1 style={{ margin: '0.15rem 0', fontSize: '1.65rem', fontWeight: 800 }}>
-              Hey Aarav! Ready for today&apos;s learning mission?
+              Hey {birthdayStatus.studentName || 'Rudra'}! Ready for today&apos;s learning mission?
             </h1>
             <p style={{ margin: 0, color: '#E0E7FF', fontSize: '0.95rem' }}>
               {formatShortDate(todayStr)} (Dubai Time) • Earn 4/5 stars in class today to unlock your Daily Quiz!

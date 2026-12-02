@@ -81,7 +81,7 @@ export const ChatView: React.FC = () => {
               >
                 <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', marginBottom: '0.3rem', flexWrap: 'wrap' }}>
                   <strong style={{ fontSize: '0.82rem', color: m.senderRole === 'teacher' ? 'var(--primary)' : 'var(--emerald)' }}>
-                    {m.senderRole === 'teacher' ? 'Teacher (India)' : 'Aarav (IHS Dubai)'}
+                    {m.senderRole === 'teacher' ? 'Radheya (Teacher)' : 'Rudra (IHS Dubai)'}
                   </strong>
                   <Badge variant="slate">{m.topicTag}</Badge>
                 </div>

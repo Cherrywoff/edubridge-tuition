@@ -8,7 +8,7 @@ import {
   putItemLocalOnly,
   StoreName,
 } from './db';
-import { supabase } from './supabaseClient';
+import { CloudUserSession, supabase } from './supabaseClient';
 
 const BUCKET_NAME = 'edubridge-files';
 const SYNCABLE_STORES: StoreName[] = ALL_STORES.filter((s) => s !== 'files' && s !== 'meta');
@@ -21,20 +21,18 @@ export interface CloudSyncState {
   lastCloudSyncAt: string | null;
 }
 
-let cloudSyncEnabled = false;
-let currentCloudRole: UserRole | null = null;
+let activeCloudSession: CloudUserSession | null = null;
 let schemaReady = true;
 let schemaError: string | null = null;
 let lastCloudSyncAt: string | null = null;
 
-export function setCloudSyncContext(enabled: boolean, role: UserRole | null): void {
-  cloudSyncEnabled = enabled && Boolean(supabase);
-  currentCloudRole = role;
+export function setCloudSyncContext(session: CloudUserSession | null): void {
+  activeCloudSession = session;
 }
 
 export function getCloudSyncState(): CloudSyncState {
   return {
-    connected: cloudSyncEnabled,
+    connected: Boolean(activeCloudSession),
     schemaReady,
     schemaError,
     lastCloudSyncAt,
@@ -46,20 +44,20 @@ function getKeyField(storeName: StoreName): string {
 }
 
 export async function pushRecordToCloud(storeName: StoreName, item: Record<string, unknown>): Promise<void> {
-  if (!cloudSyncEnabled || !supabase || storeName === 'meta' || storeName === 'files') return;
+  if (!activeCloudSession || storeName === 'meta' || storeName === 'files') return;
   const id = String(item[getKeyField(storeName)] ?? '');
   if (!id) return;
 
-  const { error } = await supabase.from('edu_records').upsert({
-    store_name: storeName,
-    id,
-    student_id: 'student-primary',
-    data: item,
-    updated_at: new Date().toISOString(),
+  const { error } = await supabase.rpc('upsert_role_record', {
+    p_username: activeCloudSession.username,
+    p_password: activeCloudSession.password,
+    p_store_name: storeName,
+    p_id: id,
+    p_data: item,
   });
 
   if (error) {
-    if (error.message.includes('does not exist') || error.code === '42P01') {
+    if (error.message.includes('does not exist') || error.code === '42883' || error.code === 'PGRST202') {
       schemaReady = false;
       schemaError = 'Run supabase/schema.sql in Supabase SQL Editor to create cloud tables.';
     } else {
@@ -72,7 +70,7 @@ export async function pushRecordToCloud(storeName: StoreName, item: Record<strin
 }
 
 export async function deleteRecordFromCloud(storeName: StoreName, key: string): Promise<void> {
-  if (!cloudSyncEnabled || !supabase || storeName === 'meta') return;
+  if (!activeCloudSession || storeName === 'meta') return;
   if (storeName === 'files') {
     const file = await getByKey<StoredFile>('files', key);
     if (file) {
@@ -81,11 +79,16 @@ export async function deleteRecordFromCloud(storeName: StoreName, key: string): 
     await supabase.from('edu_files').delete().eq('id', key);
     return;
   }
-  await supabase.from('edu_records').delete().eq('store_name', storeName).eq('id', key);
+  await supabase.rpc('delete_role_record', {
+    p_username: activeCloudSession.username,
+    p_password: activeCloudSession.password,
+    p_store_name: storeName,
+    p_id: key,
+  });
 }
 
 export async function uploadFileToCloud(fileRecord: StoredFile): Promise<void> {
-  if (!cloudSyncEnabled || !supabase) return;
+  if (!activeCloudSession) return;
   const storagePath = `${fileRecord.id}/${fileRecord.name}`;
 
   const { error: uploadError } = await supabase.storage
@@ -113,16 +116,17 @@ export async function uploadFileToCloud(fileRecord: StoredFile): Promise<void> {
 }
 
 export async function pullAllFromCloud(): Promise<{ pulledRecords: number; pulledFiles: number }> {
-  if (!cloudSyncEnabled || !supabase) return { pulledRecords: 0, pulledFiles: 0 };
+  if (!activeCloudSession) return { pulledRecords: 0, pulledFiles: 0 };
 
-  const { data: records, error } = await supabase
-    .from('edu_records')
-    .select('store_name, id, data');
+  const { data: records, error } = await supabase.rpc('fetch_role_records', {
+    p_username: activeCloudSession.username,
+    p_password: activeCloudSession.password,
+  });
 
   if (error) {
-    if (error.message.includes('does not exist') || error.code === '42P01') {
+    if (error.message.includes('does not exist') || error.code === '42883' || error.code === 'PGRST202') {
       schemaReady = false;
-      schemaError = 'Run supabase/schema.sql in Supabase SQL Editor to create cloud tables.';
+      schemaError = 'Run supabase/schema.sql in Supabase SQL Editor to initialize cloud tables.';
       return { pulledRecords: 0, pulledFiles: 0 };
     }
     throw new Error(error.message);
@@ -132,24 +136,22 @@ export async function pullAllFromCloud(): Promise<{ pulledRecords: number; pulle
   schemaError = null;
 
   const grouped: Partial<Record<StoreName, Record<string, unknown>[]>> = {};
-  for (const row of records ?? []) {
+  for (const row of (records as { store_name: string; id: string; data: Record<string, unknown> }[]) ?? []) {
     const sName = row.store_name as StoreName;
     if (!SYNCABLE_STORES.includes(sName)) continue;
-    if (currentCloudRole === 'student' && STUDENT_BLOCKED_STORES.includes(sName)) continue;
+    if (activeCloudSession.role === 'student' && STUDENT_BLOCKED_STORES.includes(sName)) continue;
     grouped[sName] = grouped[sName] ?? [];
-    grouped[sName]!.push(row.data as Record<string, unknown>);
+    grouped[sName]!.push(row.data);
   }
 
-  // Replace local store cache with authoritative cloud state for synced stores
   let pulledRecords = 0;
   for (const storeName of SYNCABLE_STORES) {
-    if (currentCloudRole === 'student' && STUDENT_BLOCKED_STORES.includes(storeName)) {
+    if (activeCloudSession.role === 'student' && STUDENT_BLOCKED_STORES.includes(storeName)) {
       await clearStoreLocalOnly(storeName);
       continue;
     }
     const items = grouped[storeName] ?? [];
-    // If cloud has 0 subjects on first setup, preserve local starter subjects and push them
-    if (storeName === 'subjects' && items.length === 0 && currentCloudRole === 'teacher') {
+    if (storeName === 'subjects' && items.length === 0 && activeCloudSession.role === 'teacher') {
       const localSubjects = await getAll<Record<string, unknown>>('subjects');
       for (const s of localSubjects) {
         await pushRecordToCloud('subjects', s);
@@ -163,7 +165,6 @@ export async function pullAllFromCloud(): Promise<{ pulledRecords: number; pulle
     }
   }
 
-  // Sync file attachments not yet cached locally
   let pulledFiles = 0;
   const { data: remoteFiles } = await supabase.from('edu_files').select('*');
   if (remoteFiles) {
@@ -195,10 +196,9 @@ export async function pullAllFromCloud(): Promise<{ pulledRecords: number; pulle
 }
 
 export function subscribeToCloudChanges(onChange: () => void): () => void {
-  const client = supabase;
-  if (!cloudSyncEnabled || !client) return () => undefined;
+  if (!activeCloudSession) return () => undefined;
 
-  const channel = client
+  const channel = supabase
     .channel('edubridge-realtime')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'edu_records' }, () => {
       onChange();
@@ -209,14 +209,10 @@ export function subscribeToCloudChanges(onChange: () => void): () => void {
     .subscribe();
 
   return () => {
-    client.removeChannel(channel);
+    supabase.removeChannel(channel);
   };
 }
 
-/**
- * Teacher-only: Clears current academic year's transactions & files so free storage resets to 0%,
- * optionally preserving subjects, weekly timetable, and student profile info.
- */
 export async function wipeAcademicYearData(
   role: UserRole,
   keepSubjectsAndProfile = true
@@ -253,18 +249,18 @@ export async function wipeAcademicYearData(
     storesToWipe.push('subjects', 'timetable', 'studentProfiles');
   }
 
-  // Wipe local stores and files
   const localFiles = await getAll<StoredFile>('files');
   await clearStoreLocalOnly('files');
   for (const s of storesToWipe) {
     await clearStoreLocalOnly(s);
   }
 
-  // Wipe cloud stores and Storage files if connected
-  if (cloudSyncEnabled && supabase) {
-    for (const s of storesToWipe) {
-      await supabase.from('edu_records').delete().eq('store_name', s);
-    }
+  if (activeCloudSession) {
+    await supabase.rpc('wipe_academic_year', {
+      p_username: activeCloudSession.username,
+      p_password: activeCloudSession.password,
+      p_stores: storesToWipe,
+    });
     const paths = localFiles.map((f) => `${f.id}/${f.name}`);
     if (paths.length > 0) {
       await supabase.storage.from(BUCKET_NAME).remove(paths);

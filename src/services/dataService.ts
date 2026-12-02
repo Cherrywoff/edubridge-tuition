@@ -1625,7 +1625,7 @@ export async function getBirthdayStatus(role: UserRole): Promise<BirthdayStatus>
     return {
       isBirthdayToday: false,
       isPreviewActive: false,
-      studentName: 'Aarav',
+      studentName: 'Rudra',
       turningAge: null,
       daysUntilBirthday: null,
       wishMessage: '',

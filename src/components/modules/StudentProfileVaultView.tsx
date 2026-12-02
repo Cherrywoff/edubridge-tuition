@@ -16,9 +16,9 @@ export const StudentProfileVaultView: React.FC = () => {
       .then((list) => {
         setProfile(
           list[0] ?? {
-            id: 'student-aarav',
-            fullName: 'Aarav Sharma',
-            nickname: 'Aarav',
+            id: 'student-rudra',
+            fullName: 'Rudra',
+            nickname: 'Rudra',
             grade: 'Class 6',
             schoolName: 'The Indian High School (IHS), Dubai',
             cityCountry: 'Dubai, UAE',
@@ -29,7 +29,7 @@ export const StudentProfileVaultView: React.FC = () => {
             hobbiesAndInterests: '',
             learningStyleNotes: '',
             privateTeacherNotes: '',
-            birthdayWishMessage: 'Happy Birthday!',
+            birthdayWishMessage: 'Happy Birthday Rudra!',
             previewBirthdayCelebration: false,
             updatedAt: new Date().toISOString(),
           }

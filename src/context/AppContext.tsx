@@ -13,12 +13,11 @@ import {
   getSubjects,
 } from '../services/dataService';
 import {
-  CloudUserProfile,
-  getCurrentCloudProfile,
+  clearPersistentCloudSession,
+  CloudUserSession,
   isSupabaseConfigured,
-  signInCloud,
-  signOutCloud,
-  signUpCloud,
+  loadSavedCloudSession,
+  loginWithUsername,
 } from '../services/supabaseClient';
 import {
   CloudSyncState,
@@ -48,7 +47,7 @@ interface AppContextValue {
   ready: boolean;
   role: UserRole | null;
   authMode: 'cloud' | 'offline' | null;
-  cloudUser: CloudUserProfile | null;
+  cloudUser: CloudUserSession | null;
   cloudConfigured: boolean;
   cloudState: CloudSyncState;
   activeModule: ModuleKey;
@@ -62,13 +61,7 @@ interface AppContextValue {
   lastSyncedAt: string | null;
   dataRevision: number;
   loginAs: (role: UserRole) => void;
-  loginCloud: (email: string, password: string) => Promise<void>;
-  registerCloud: (
-    email: string,
-    password: string,
-    role: UserRole,
-    fullName: string
-  ) => Promise<{ needsEmailConfirmation: boolean }>;
+  loginCloud: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   navigate: (module: ModuleKey) => void;
   refreshAll: () => Promise<void>;
@@ -84,11 +77,17 @@ const SYNC_CHANNEL_NAME = 'edubridge_live_sync';
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [ready, setReady] = useState(false);
-  const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
-  const [authMode, setAuthMode] = useState<'cloud' | 'offline' | null>(null);
+  const [cloudUser, setCloudUser] = useState<CloudUserSession | null>(() => loadSavedCloudSession());
+  const [authMode, setAuthMode] = useState<'cloud' | 'offline' | null>(() => {
+    if (loadSavedCloudSession()) return 'cloud';
+    const saved = localStorage.getItem(SESSION_ROLE_KEY);
+    return saved === 'teacher' || saved === 'student' ? 'offline' : null;
+  });
   const [cloudState, setCloudState] = useState<CloudSyncState>(() => getCloudSyncState());
   const [role, setRole] = useState<UserRole | null>(() => {
-    const saved = sessionStorage.getItem(SESSION_ROLE_KEY) || localStorage.getItem(SESSION_ROLE_KEY);
+    const cloud = loadSavedCloudSession();
+    if (cloud) return cloud.role;
+    const saved = localStorage.getItem(SESSION_ROLE_KEY);
     return saved === 'teacher' || saved === 'student' ? saved : null;
   });
   const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
@@ -108,7 +107,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [birthdayStatus, setBirthdayStatus] = useState<BirthdayStatus>({
     isBirthdayToday: false,
     isPreviewActive: false,
-    studentName: 'Student',
+    studentName: 'Rudra',
     turningAge: null,
     daysUntilBirthday: null,
     wishMessage: '',
@@ -182,33 +181,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         await ensureDemoDataSeeded(false, false);
 
-        if (isSupabaseConfigured()) {
+        const savedCloud = loadSavedCloudSession();
+        if (savedCloud) {
+          setCloudSyncContext(savedCloud);
           try {
-            const profile = await getCurrentCloudProfile();
-            if (profile) {
-              setCloudUser(profile);
-              setRole(profile.role);
-              setAuthMode('cloud');
-              setCloudSyncContext(true, profile.role);
-              await pullAllFromCloud();
-              setCloudState(getCloudSyncState());
-            } else if (role) {
-              setAuthMode('offline');
-              setCloudSyncContext(false, role);
-            }
+            // Re-verify persisted username/password if online
+            const fresh = await loginWithUsername(savedCloud.username, savedCloud.password);
+            setCloudUser(fresh);
+            setRole(fresh.role);
+            setAuthMode('cloud');
+            setCloudSyncContext(fresh);
+            await pullAllFromCloud();
+            setCloudState(getCloudSyncState());
           } catch (err) {
-            if ((err as Error).message === 'SUPABASE_SCHEMA_MISSING') {
+            const msg = (err as Error).message;
+            if (msg === 'SUPABASE_SCHEMA_MISSING') {
               setCloudState({
                 connected: true,
                 schemaReady: false,
-                schemaError: 'Run supabase/schema.sql in Supabase SQL Editor to initialize cloud tables.',
+                schemaError: 'Run supabase/schema.sql in Supabase SQL Editor to create cloud tables.',
                 lastCloudSyncAt: null,
               });
+            } else if (msg.toLowerCase().includes('invalid username or password')) {
+              // Teacher changed password or deactivated user in Supabase -> sign out cleanly
+              clearPersistentCloudSession();
+              setCloudSyncContext(null);
+              setCloudUser(null);
+              setAuthMode(null);
+              setRole(null);
             }
+            // If network is offline, stay logged in smoothly with local IndexedDB cache!
           }
         } else if (role) {
           setAuthMode('offline');
-          setCloudSyncContext(false, role);
+          setCloudSyncContext(null);
         }
 
         await refreshAll(false);
@@ -265,11 +271,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const loginAs = useCallback(
     (nextRole: UserRole) => {
+      clearPersistentCloudSession();
       localStorage.setItem(SESSION_ROLE_KEY, nextRole);
-      sessionStorage.setItem(SESSION_ROLE_KEY, nextRole);
       setCloudUser(null);
       setAuthMode('offline');
-      setCloudSyncContext(false, nextRole);
+      setCloudSyncContext(null);
       setRole(nextRole);
       setActiveModule('dashboard');
       showToast(
@@ -283,52 +289,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const loginCloud = useCallback(
-    async (email: string, password: string) => {
-      const profile = await signInCloud(email, password);
-      setCloudUser(profile);
-      setRole(profile.role);
+    async (username: string, password: string) => {
+      const session = await loginWithUsername(username, password);
+      setCloudUser(session);
+      setRole(session.role);
       setAuthMode('cloud');
-      setCloudSyncContext(true, profile.role);
+      setCloudSyncContext(session);
       setActiveModule('dashboard');
       await pullAllFromCloud();
       setCloudState(getCloudSyncState());
       await refreshAll(false);
-      showToast(`Signed in as ${profile.role === 'teacher' ? 'Teacher' : 'Student'} (${profile.email})`, 'success');
-    },
-    [refreshAll, showToast]
-  );
-
-  const registerCloud = useCallback(
-    async (email: string, password: string, nextRole: UserRole, fullName: string) => {
-      const res = await signUpCloud(email, password, nextRole, fullName);
-      if (res.profile) {
-        setCloudUser(res.profile);
-        setRole(res.profile.role);
-        setAuthMode('cloud');
-        setCloudSyncContext(true, res.profile.role);
-        setActiveModule('dashboard');
-        await pullAllFromCloud();
-        setCloudState(getCloudSyncState());
-        await refreshAll(false);
-        showToast(`Account created & synced (${res.profile.email})`, 'success');
-      }
-      return { needsEmailConfirmation: res.needsEmailConfirmation };
+      showToast(
+        `Welcome ${session.fullName}! Signed in as ${session.role === 'teacher' ? 'Teacher' : 'Student'}.`,
+        'success'
+      );
     },
     [refreshAll, showToast]
   );
 
   const logout = useCallback(async () => {
     localStorage.removeItem(SESSION_ROLE_KEY);
-    sessionStorage.removeItem(SESSION_ROLE_KEY);
-    setCloudSyncContext(false, null);
-    if (authMode === 'cloud') {
-      await signOutCloud();
-    }
+    clearPersistentCloudSession();
+    setCloudSyncContext(null);
     setCloudUser(null);
     setAuthMode(null);
     setRole(null);
     setActiveModule('dashboard');
-  }, [authMode]);
+  }, []);
 
   const navigate = useCallback(
     (mod: ModuleKey) => {
@@ -394,7 +381,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dataRevision,
         loginAs,
         loginCloud,
-        registerCloud,
         logout,
         navigate,
         refreshAll: refreshAndBroadcast,

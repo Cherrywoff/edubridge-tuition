@@ -43,7 +43,7 @@ export function exportAcademicReportPdf(report: ReportSummaryPayload, subjects: 
   };
 
   line('EduBridge — Student Academic Report', 18, true, [30, 64, 175]);
-  line(`Student: Aarav Sharma (IHS Dubai) • Period: ${report.periodLabel}`, 11, false, [71, 85, 105]);
+  line(`Student: Rudra (IHS Dubai) • Period: ${report.periodLabel}`, 11, false, [71, 85, 105]);
   line(
     report.generatedForRole === 'teacher'
       ? `Generated (IST): ${times.india} | (Dubai): ${times.dubai}`

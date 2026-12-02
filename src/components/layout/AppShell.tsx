@@ -208,7 +208,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             {authMode === 'cloud' ? (
               cloudState.schemaReady ? (
                 <>
-                  <strong>LIVE CLOUD SYNCED</strong> — Connected as <code>{cloudUser?.email}</code> (auto-compressed uploads + realtime sync)
+                  <strong>LIVE CLOUD SYNCED</strong> — Signed in as <code>{cloudUser?.fullName || cloudUser?.username}</code> (auto-sync active)
                 </>
               ) : (
                 <>
@@ -236,7 +236,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <Menu size={18} />
             </button>
             <span className={`badge ${role === 'teacher' ? 'badge-blue' : 'badge-green'}`}>
-              {role === 'teacher' ? 'Teacher Account (Full Control)' : 'Student Account — Aarav (IHS Dubai)'}
+              {role === 'teacher'
+                ? `Teacher — ${cloudUser?.fullName || 'Radheya'} (Full Control)`
+                : `Student — ${cloudUser?.fullName || 'Rudra'} (IHS Dubai)`}
             </span>
           </div>
 
