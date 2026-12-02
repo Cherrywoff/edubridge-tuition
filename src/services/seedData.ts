@@ -93,7 +93,15 @@ export async function ensureDemoDataSeeded(force = false, includeDemoSamples = f
       name: 'Social Science',
       code: 'SST',
       color: '#D97706',
-      description: 'History, Geography, Civics & UAE SST',
+      description: 'History, Geography, Civics & Economics',
+      createdAt: daysAgoIso(0),
+    },
+    {
+      id: 'sub-mscs',
+      name: 'MSCS',
+      code: 'MSCS',
+      color: '#0891B2',
+      description: 'Moral, Social & Cultural Studies (UAE MOE)',
       createdAt: daysAgoIso(0),
     },
     {
@@ -102,6 +110,14 @@ export async function ensureDemoDataSeeded(force = false, includeDemoSamples = f
       code: 'HIN',
       color: '#DC2626',
       description: 'Second Language Hindi & Grammar',
+      createdAt: daysAgoIso(0),
+    },
+    {
+      id: 'sub-comp',
+      name: 'Computer',
+      code: 'COMP',
+      color: '#4F46E5',
+      description: 'Computer Science / IT',
       createdAt: daysAgoIso(0),
     },
   ];
