@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EduBridge — Offline Mode</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; background: #0B1120; color: #F8FAFC; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
+      .card { max-width: 440px; background: #111827; border: 1px solid #1F2937; border-radius: 16px; padding: 2rem; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,.45); }
+      h1 { font-size: 1.35rem; margin: 0 0 .5rem; color: #60A5FA; }
+      p { color: #CBD5E1; line-height: 1.5; font-size: .95rem; }
+      button { margin-top: 1rem; background: #3B82F6; color: #fff; border: none; border-radius: 10px; padding: .75rem 1.25rem; font-weight: 600; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>EduBridge Offline Fallback</h1>
+      <p>The page you requested could not be fetched from the network. Cached application screens and IndexedDB data remain available locally.</p>
+      <button onclick="window.location.href='./'">Open Application</button>
+    </div>
+  </body>
+</html>
