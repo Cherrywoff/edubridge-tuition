@@ -153,7 +153,7 @@ export const ReportsView: React.FC = () => {
 
   if (!role) return null;
 
-  const examOptions = Array.from(new Set(['PT1', 'PT2', 'Half-Yearly', 'PT3', 'Annual', ...mockTests.map((m) => m.examName)]));
+  const examOptions = Array.from(new Set(mockTests.map((m) => m.examName).filter(Boolean)));
   const completedChaptersCount = chapters.filter((c) => c.notesCompleted || c.textbookCompleted).length;
 
   return (

@@ -13,8 +13,6 @@ import {
   TimestampDisplay,
 } from '../common/UI';
 
-const DEFAULT_EXAMS = ['PT1', 'PT2', 'Half-Yearly Examination', 'PT3', 'Annual Examination'];
-
 export const ModelPapersView: React.FC = () => {
   const { role, subjects, filesMap, refreshAll, showToast, dataRevision } = useApp();
   const [papers, setPapers] = useState<ModelPaper[]>([]);
@@ -22,7 +20,7 @@ export const ModelPapersView: React.FC = () => {
   const [selectedSubject, setSelectedSubject] = useState<string>('ALL');
   const [showForm, setShowForm] = useState(false);
 
-  const [examName, setExamName] = useState('PT2');
+  const [examName, setExamName] = useState('__custom__');
   const [customExam, setCustomExam] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [title, setTitle] = useState('');
@@ -41,7 +39,7 @@ export const ModelPapersView: React.FC = () => {
   if (!role) return null;
 
   const subMap = new Map(subjects.map((s) => [s.id, s]));
-  const allExamNames = Array.from(new Set([...DEFAULT_EXAMS, ...papers.map((p) => p.examName)]));
+  const allExamNames = Array.from(new Set(papers.map((p) => p.examName).filter(Boolean)));
 
   const filtered = papers.filter((p) => {
     const mExam = selectedExam === 'ALL' || p.examName === selectedExam;
@@ -51,13 +49,14 @@ export const ModelPapersView: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const finalExam = examName === '__custom__' ? customExam.trim() : examName;
+    const finalExam = (allExamNames.length === 0 || examName === '__custom__') ? customExam.trim() : examName;
     if (!finalExam || !title.trim() || files.length === 0) {
       return showToast('Examination name, title, and at least one file are required.', 'error');
     }
     try {
       await addModelPaper(role, { examName: finalExam, subjectId, title, description, files });
       setTitle('');
+      setCustomExam('');
       setDescription('');
       setFiles([]);
       setShowForm(false);
@@ -72,7 +71,7 @@ export const ModelPapersView: React.FC = () => {
     <div>
       <PageHeader
         title="Examination Preparation (Model Papers)"
-        subtitle="Subject-wise school model question papers organized by examination (PT1, PT2, Half-Yearly, PT3, Annual)."
+        subtitle="Subject-wise school model question papers organized under the examination headings you create."
         actions={
           <button className="btn btn-primary" onClick={() => setShowForm((v) => !v)}>
             <Plus size={16} /> Upload Model Paper
@@ -84,17 +83,19 @@ export const ModelPapersView: React.FC = () => {
         <form className="card" style={{ marginBottom: '1.25rem' }} onSubmit={handleSave}>
           <h3 style={{ marginTop: 0 }}>Upload Examination Model Paper</h3>
           <div className="grid-3">
-            <div className="form-group">
-              <label className="form-label">Examination</label>
-              <select className="select" value={examName} onChange={(e) => setExamName(e.target.value)}>
-                {allExamNames.map((ex) => <option key={ex} value={ex}>{ex}</option>)}
-                <option value="__custom__">+ Create New Exam Entry...</option>
-              </select>
-            </div>
-            {examName === '__custom__' && (
+            {allExamNames.length > 0 && (
               <div className="form-group">
-                <label className="form-label">New Examination Name</label>
-                <input className="input" value={customExam} onChange={(e) => setCustomExam(e.target.value)} placeholder="e.g., Pre-Board 1" required />
+                <label className="form-label">Examination</label>
+                <select className="select" value={examName} onChange={(e) => setExamName(e.target.value)}>
+                  {allExamNames.map((ex) => <option key={ex} value={ex}>{ex}</option>)}
+                  <option value="__custom__">+ Create New Exam Heading...</option>
+                </select>
+              </div>
+            )}
+            {(allExamNames.length === 0 || examName === '__custom__') && (
+              <div className="form-group">
+                <label className="form-label">Examination Name *</label>
+                <input className="input" value={customExam} onChange={(e) => setCustomExam(e.target.value)} placeholder="Create an exam heading..." required />
               </div>
             )}
             <div className="form-group">

@@ -6,7 +6,7 @@ import {
   getEnrichmentLectures,
   saveEnrichmentLecture,
 } from '../../services/dataService';
-import { EnrichmentCategory, EnrichmentLecture } from '../../types';
+import { EnrichmentLecture } from '../../types';
 import { DUBAI_TZ, formatShortDate, todayDateInTz } from '../../utils/time';
 import {
   Badge,
@@ -17,16 +17,6 @@ import {
   PageHeader,
 } from '../common/UI';
 
-const ENRICHMENT_CATEGORIES: EnrichmentCategory[] = [
-  'Financial Literacy',
-  'General Knowledge',
-  'Science & Tech Curiosity',
-  'Life Skills & Habits',
-  'Communication & Leadership',
-  'Fun & Creativity',
-  'Other',
-];
-
 export const EnrichmentView: React.FC = () => {
   const { role, filesMap, refreshAll, showToast, dataRevision } = useApp();
   const [lectures, setLectures] = useState<EnrichmentLecture[]>([]);
@@ -36,7 +26,7 @@ export const EnrichmentView: React.FC = () => {
   const [editId, setEditId] = useState<string | undefined>();
   const [date, setDate] = useState(todayDateInTz(DUBAI_TZ));
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<EnrichmentCategory>('Financial Literacy');
+  const [category, setCategory] = useState('');
   const [durationMinutes, setDurationMinutes] = useState('45');
   const [summary, setSummary] = useState('');
   const [keyTakeaways, setKeyTakeaways] = useState('');
@@ -53,13 +43,14 @@ export const EnrichmentView: React.FC = () => {
 
   if (!role) return null;
 
+  const existingCategories = Array.from(new Set(lectures.map((l) => l.category).filter(Boolean)));
   const filtered = lectures.filter((l) => catFilter === 'ALL' || l.category === catFilter);
 
   const resetForm = () => {
     setEditId(undefined);
     setDate(todayDateInTz(DUBAI_TZ));
     setTitle('');
-    setCategory('Financial Literacy');
+    setCategory('');
     setDurationMinutes('45');
     setSummary('');
     setKeyTakeaways('');
@@ -73,13 +64,15 @@ export const EnrichmentView: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || !category.trim()) {
+      return showToast('Lecture title and topic heading are required.', 'error');
+    }
     try {
       await saveEnrichmentLecture(role, {
         id: editId,
         date,
         title,
-        category,
+        category: category.trim(),
         durationMinutes: Number(durationMinutes),
         summary,
         keyTakeaways,
@@ -101,7 +94,7 @@ export const EnrichmentView: React.FC = () => {
     <div>
       <PageHeader
         title="Extra & Life-Skills Lectures"
-        subtitle="Special out-of-syllabus sessions during class time — Financial Literacy, General Knowledge, Curiosity, and Life Skills."
+        subtitle="Special out-of-syllabus sessions during class time — create your own topic headings whenever you teach one."
         actions={
           role === 'teacher' ? (
             <button className="btn btn-primary" onClick={() => { resetForm(); setShowForm(true); }}>
@@ -120,10 +113,18 @@ export const EnrichmentView: React.FC = () => {
               <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} required />
             </div>
             <div className="form-group">
-              <label className="form-label">Topic Category</label>
-              <select className="select" value={category} onChange={(e) => setCategory(e.target.value as EnrichmentCategory)}>
-                {ENRICHMENT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+              <label className="form-label">Topic Heading *</label>
+              <input
+                className="input"
+                required
+                list="enrichment-topic-headings"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="Type your topic heading..."
+              />
+              <datalist id="enrichment-topic-headings">
+                {existingCategories.map((c) => <option key={c} value={c} />)}
+              </datalist>
             </div>
             <div className="form-group">
               <label className="form-label">Duration (minutes)</label>
@@ -174,7 +175,7 @@ export const EnrichmentView: React.FC = () => {
         <button className={`btn btn-sm ${catFilter === 'ALL' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setCatFilter('ALL')}>
           All Topics ({lectures.length})
         </button>
-        {ENRICHMENT_CATEGORIES.map((c) => (
+        {existingCategories.map((c) => (
           <button key={c} className={`btn btn-sm ${catFilter === c ? 'btn-primary' : 'btn-outline'}`} onClick={() => setCatFilter(c)}>
             {c}
           </button>

@@ -425,14 +425,7 @@ export interface UnifiedMarkEntry {
   evaluationStatus: string;
 }
 
-export type EnrichmentCategory =
-  | 'Financial Literacy'
-  | 'General Knowledge'
-  | 'Science & Tech Curiosity'
-  | 'Life Skills & Habits'
-  | 'Communication & Leadership'
-  | 'Fun & Creativity'
-  | 'Other';
+export type EnrichmentCategory = string;
 
 export interface EnrichmentLecture {
   id: string;
