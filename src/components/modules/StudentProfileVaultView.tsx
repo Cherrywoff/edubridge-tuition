@@ -8,10 +8,11 @@ import { Badge, EmptyState, PageHeader } from '../common/UI';
 export const StudentProfileVaultView: React.FC = () => {
   const { role, birthdayStatus, refreshAll, showToast, dataRevision } = useApp();
   const [profile, setProfile] = useState<StudentPrivateProfile | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!role) return;
+    if (!role || isDirty) return;
     getStudentProfiles(role)
       .then((list) => {
         setProfile(
@@ -37,7 +38,15 @@ export const StudentProfileVaultView: React.FC = () => {
         setError(null);
       })
       .catch((err) => setError((err as Error).message));
-  }, [role, dataRevision]);
+  }, [role, dataRevision, isDirty]);
+
+  const updateField = <K extends keyof StudentPrivateProfile>(
+    key: K,
+    value: StudentPrivateProfile[K]
+  ) => {
+    setIsDirty(true);
+    setProfile((prev) => (prev ? { ...prev, [key]: value } : prev));
+  };
 
   if (error || role !== 'teacher') {
     return (
@@ -55,6 +64,7 @@ export const StudentProfileVaultView: React.FC = () => {
     e.preventDefault();
     try {
       await saveStudentProfile(role, profile);
+      setIsDirty(false);
       await refreshAll();
       showToast('Private student profile & birthday settings saved.', 'success');
     } catch (err) {
@@ -104,7 +114,7 @@ export const StudentProfileVaultView: React.FC = () => {
               className="input"
               required
               value={profile.fullName}
-              onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
+              onChange={(e) => updateField('fullName', e.target.value)}
             />
           </div>
           <div className="form-group">
@@ -112,7 +122,7 @@ export const StudentProfileVaultView: React.FC = () => {
             <input
               className="input"
               value={profile.nickname}
-              onChange={(e) => setProfile({ ...profile, nickname: e.target.value })}
+              onChange={(e) => updateField('nickname', e.target.value)}
             />
           </div>
           <div className="form-group">
@@ -122,7 +132,7 @@ export const StudentProfileVaultView: React.FC = () => {
               className="input"
               required
               value={profile.dateOfBirth}
-              onChange={(e) => setProfile({ ...profile, dateOfBirth: e.target.value })}
+              onChange={(e) => updateField('dateOfBirth', e.target.value)}
             />
           </div>
         </div>
@@ -133,7 +143,7 @@ export const StudentProfileVaultView: React.FC = () => {
             <input
               className="input"
               value={profile.grade}
-              onChange={(e) => setProfile({ ...profile, grade: e.target.value })}
+              onChange={(e) => updateField('grade', e.target.value)}
             />
           </div>
           <div className="form-group">
@@ -141,7 +151,7 @@ export const StudentProfileVaultView: React.FC = () => {
             <input
               className="input"
               value={profile.schoolName}
-              onChange={(e) => setProfile({ ...profile, schoolName: e.target.value })}
+              onChange={(e) => updateField('schoolName', e.target.value)}
             />
           </div>
           <div className="form-group">
@@ -149,7 +159,7 @@ export const StudentProfileVaultView: React.FC = () => {
             <input
               className="input"
               value={profile.cityCountry}
-              onChange={(e) => setProfile({ ...profile, cityCountry: e.target.value })}
+              onChange={(e) => updateField('cityCountry', e.target.value)}
             />
           </div>
         </div>
@@ -160,7 +170,7 @@ export const StudentProfileVaultView: React.FC = () => {
             <input
               className="input"
               value={profile.parentName}
-              onChange={(e) => setProfile({ ...profile, parentName: e.target.value })}
+              onChange={(e) => updateField('parentName', e.target.value)}
             />
           </div>
           <div className="form-group">
@@ -168,7 +178,7 @@ export const StudentProfileVaultView: React.FC = () => {
             <input
               className="input"
               value={profile.parentContact}
-              onChange={(e) => setProfile({ ...profile, parentContact: e.target.value })}
+              onChange={(e) => updateField('parentContact', e.target.value)}
             />
           </div>
         </div>
@@ -180,7 +190,7 @@ export const StudentProfileVaultView: React.FC = () => {
               className="textarea"
               rows={2}
               value={profile.hobbiesAndInterests}
-              onChange={(e) => setProfile({ ...profile, hobbiesAndInterests: e.target.value })}
+              onChange={(e) => updateField('hobbiesAndInterests', e.target.value)}
             />
           </div>
           <div className="form-group">
@@ -189,7 +199,7 @@ export const StudentProfileVaultView: React.FC = () => {
               className="textarea"
               rows={2}
               value={profile.learningStyleNotes}
-              onChange={(e) => setProfile({ ...profile, learningStyleNotes: e.target.value })}
+              onChange={(e) => updateField('learningStyleNotes', e.target.value)}
             />
           </div>
         </div>
@@ -200,7 +210,7 @@ export const StudentProfileVaultView: React.FC = () => {
             className="textarea"
             rows={2}
             value={profile.privateTeacherNotes}
-            onChange={(e) => setProfile({ ...profile, privateTeacherNotes: e.target.value })}
+            onChange={(e) => updateField('privateTeacherNotes', e.target.value)}
           />
         </div>
 
@@ -210,7 +220,7 @@ export const StudentProfileVaultView: React.FC = () => {
             className="textarea"
             rows={2}
             value={profile.birthdayWishMessage}
-            onChange={(e) => setProfile({ ...profile, birthdayWishMessage: e.target.value })}
+            onChange={(e) => updateField('birthdayWishMessage', e.target.value)}
           />
         </div>
 
@@ -218,12 +228,13 @@ export const StudentProfileVaultView: React.FC = () => {
           <input
             type="checkbox"
             checked={profile.previewBirthdayCelebration}
-            onChange={(e) => setProfile({ ...profile, previewBirthdayCelebration: e.target.checked })}
+            onChange={(e) => updateField('previewBirthdayCelebration', e.target.checked)}
           />
           Test / Preview Birthday Glitter Celebration in Student Mode (even if DOB is another day)
         </label>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.75rem' }}>
+          {isDirty && <Badge variant="amber">Unsaved changes (auto-refresh paused on form)</Badge>}
           <button type="submit" className="btn btn-primary">
             <Save size={15} /> Save Private Student Profile
           </button>

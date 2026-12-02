@@ -230,6 +230,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+        return; // Never interrupt active typing/editing
+      }
       refreshAll(false);
     }, 10000);
 
