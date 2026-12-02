@@ -5,8 +5,18 @@ import { UserRole } from '../types';
 const DEFAULT_SUPABASE_URL = 'https://dofeuevgnctascfjiygk.supabase.co';
 const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_puo-hST1ClmlA016ZcM5VQ_hQtM2A8v';
 
-const SUPABASE_URL =
-  (import.meta.env.VITE_SUPABASE_URL as string | undefined) || DEFAULT_SUPABASE_URL;
+// In browser (Vercel / Vite), route via same-origin /sb proxy so Indian ISPs that block *.supabase.co DNS still connect cleanly.
+const useSameOriginProxy =
+  typeof window !== 'undefined' &&
+  typeof window.location?.origin === 'string' &&
+  window.location.origin.startsWith('http');
+
+export const isProxiedSupabase = useSameOriginProxy;
+
+const SUPABASE_URL = useSameOriginProxy
+  ? `${window.location.origin}/sb`
+  : (import.meta.env.VITE_SUPABASE_URL as string | undefined) || DEFAULT_SUPABASE_URL;
+
 const SUPABASE_ANON_KEY =
   (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || DEFAULT_SUPABASE_PUBLISHABLE_KEY;
 
@@ -61,12 +71,32 @@ export async function loginWithUsername(
   username: string,
   password: string
 ): Promise<CloudUserSession> {
-  const { data, error } = await supabase.rpc('login_with_username', {
-    p_username: username.trim(),
-    p_password: password,
-  });
+  let data: unknown;
+  let error: { message: string; code?: string } | null = null;
+
+  try {
+    const res = await supabase.rpc('login_with_username', {
+      p_username: username.trim(),
+      p_password: password,
+    });
+    data = res.data;
+    error = res.error;
+  } catch (networkErr) {
+    const msg = (networkErr as Error).message || '';
+    if (msg.toLowerCase().includes('fetch')) {
+      throw new Error(
+        'Network error reaching database. If testing locally on Jio/Indian ISP, open your live Vercel URL or switch device DNS to 1.1.1.1 / 8.8.8.8.'
+      );
+    }
+    throw networkErr;
+  }
 
   if (error) {
+    if (error.message.toLowerCase().includes('failed to fetch')) {
+      throw new Error(
+        'Network error reaching database. If testing locally on Jio/Indian ISP, open your live Vercel URL or switch device DNS to 1.1.1.1 / 8.8.8.8.'
+      );
+    }
     if (
       error.message.includes('Could not find the function') ||
       error.message.includes('does not exist') ||

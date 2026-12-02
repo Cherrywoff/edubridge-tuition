@@ -8,7 +8,7 @@ import {
   putItemLocalOnly,
   StoreName,
 } from './db';
-import { CloudUserSession, supabase } from './supabaseClient';
+import { CloudUserSession, isProxiedSupabase, supabase } from './supabaseClient';
 
 const BUCKET_NAME = 'edubridge-files';
 const SYNCABLE_STORES: StoreName[] = ALL_STORES.filter((s) => s !== 'files' && s !== 'meta');
@@ -196,7 +196,7 @@ export async function pullAllFromCloud(): Promise<{ pulledRecords: number; pulle
 }
 
 export function subscribeToCloudChanges(onChange: () => void): () => void {
-  if (!activeCloudSession) return () => undefined;
+  if (!activeCloudSession || isProxiedSupabase) return () => undefined;
 
   const channel = supabase
     .channel('edubridge-realtime')

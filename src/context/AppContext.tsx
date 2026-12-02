@@ -231,7 +231,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
       refreshAll(false);
-    }, 15000);
+    }, 10000);
 
     const onVisibleOrFocus = () => {
       if (document.visibilityState === 'visible') {
