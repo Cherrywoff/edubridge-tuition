@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, Lock, LogIn, ShieldCheck } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { requestAppPermissionsOnLogin } from '../../services/notificationsSound';
 
 export const LoginScreen: React.FC = () => {
   const { loginAs, loginCloud, showToast } = useApp();
@@ -15,6 +16,8 @@ export const LoginScreen: React.FC = () => {
     setBusy(true);
     setSchemaNotice(false);
     try {
+      // Request Notification & Camera permissions upfront on login click
+      await requestAppPermissionsOnLogin();
       await loginCloud(username, password);
     } catch (err) {
       const msg = (err as Error).message;
@@ -132,10 +135,24 @@ export const LoginScreen: React.FC = () => {
             No internet? Open local-only mode:
           </span>
           <span style={{ display: 'inline-flex', gap: 6 }}>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => loginAs('teacher')}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={async () => {
+                await requestAppPermissionsOnLogin();
+                loginAs('teacher');
+              }}
+            >
               Offline Teacher
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => loginAs('student')}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={async () => {
+                await requestAppPermissionsOnLogin();
+                loginAs('student');
+              }}
+            >
               Offline Student
             </button>
           </span>

@@ -1,17 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CheckCheck } from 'lucide-react';
+import { Bell, BellRing, CheckCheck, Volume2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
   getNotifications,
   markAllNotificationsRead,
   markNotificationRead,
 } from '../../services/dataService';
+import {
+  playNotificationSound,
+  requestAppPermissionsOnLogin,
+  showOsNotification,
+} from '../../services/notificationsSound';
 import { AppNotification } from '../../types';
 import { Badge, EmptyState, PageHeader, TimestampDisplay } from '../common/UI';
 
 export const NotificationsView: React.FC = () => {
-  const { role, navigate, refreshAll, dataRevision } = useApp();
+  const { role, navigate, refreshAll, showToast, dataRevision } = useApp();
   const [items, setItems] = useState<AppNotification[]>([]);
+  const [perm, setPerm] = useState<string>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  );
 
   useEffect(() => {
     if (role) getNotifications(role).then(setItems);
@@ -21,23 +29,41 @@ export const NotificationsView: React.FC = () => {
 
   const unreadCount = items.filter((i) => !i.read).length;
 
+  const handleEnableAndTest = async () => {
+    const res = await requestAppPermissionsOnLogin();
+    setPerm(res.notifications);
+    playNotificationSound();
+    await showOsNotification(
+      'EduBridge Alerts Enabled',
+      'You will now receive notification-bar alerts and sound chimes when new work arrives!',
+      'edubridge-test',
+      unreadCount
+    );
+    showToast(`Notifications: ${res.notifications} | Camera: ${res.camera}`, 'success');
+  };
+
   return (
     <div>
       <PageHeader
         title="Notification Centre"
-        subtitle={`Role-filtered in-app alerts (${unreadCount} unread). Ready for Web Push integration in Phase 2.`}
+        subtitle={`In-app & system notification-bar alerts with chime (${unreadCount} unread). Note: system notification bar alerts work whenever EduBridge is open or running in a background tab/PWA window.`}
         actions={
-          unreadCount > 0 ? (
-            <button
-              className="btn btn-outline"
-              onClick={async () => {
-                await markAllNotificationsRead(role);
-                await refreshAll();
-              }}
-            >
-              <CheckCheck size={16} /> Mark All Read
+          <>
+            <button className="btn btn-outline btn-sm" onClick={handleEnableAndTest}>
+              {perm === 'granted' ? <><Volume2 size={15} /> Test Alert &amp; Sound</> : <><BellRing size={15} /> Enable Alerts &amp; Camera</>}
             </button>
-          ) : undefined
+            {unreadCount > 0 && (
+              <button
+                className="btn btn-outline btn-sm"
+                onClick={async () => {
+                  await markAllNotificationsRead(role);
+                  await refreshAll();
+                }}
+              >
+                <CheckCheck size={16} /> Mark All Read
+              </button>
+            )}
+          </>
         }
       />
 

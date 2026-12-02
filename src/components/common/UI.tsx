@@ -146,13 +146,87 @@ export const FilePicker: React.FC<{
   onChange: (files: File[]) => void;
 }> = ({ accept = 'image/*,application/pdf', multiple = true, allowCamera = true, label = 'Attach Files', files, onChange }) => {
   const inputRef = useRef<HTMLInputElement>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const fallbackCameraInputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [capturedInSession, setCapturedInSession] = useState(0);
+
+  const stopCameraStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  };
+
+  const startCamera = async (mode: 'environment' | 'user') => {
+    stopCameraStream();
+    setCameraError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Live camera preview is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: mode }, width: { ideal: 1600 }, height: { ideal: 1200 } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => undefined);
+      }
+    } catch (err) {
+      setCameraError(
+        `Camera permission denied or no camera detected (${(err as Error).message}). Allow camera permission in browser address bar or use Browse Files.`
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (cameraOpen) {
+      startCamera(facingMode);
+    } else {
+      stopCameraStream();
+    }
+    return () => {
+      stopCameraStream();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraOpen, facingMode]);
 
   const handleSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files ?? []);
     if (selected.length === 0) return;
     onChange(multiple ? [...files, ...selected] : [selected[0]]);
     e.target.value = '';
+  };
+
+  const handleCapturePhoto = async () => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.85)
+    );
+    if (!blob) return;
+
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const photoFile = new File([blob], `camera_${stamp}.jpg`, { type: 'image/jpeg' });
+    onChange(multiple ? [...files, photoFile] : [photoFile]);
+    setCapturedInSession((c) => c + 1);
+    if (!multiple) {
+      setCameraOpen(false);
+    }
   };
 
   return (
@@ -167,8 +241,15 @@ export const FilePicker: React.FC<{
             <Upload size={14} /> Browse Files
           </button>
           {allowCamera && (
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => cameraInputRef.current?.click()}>
-              <Camera size={14} /> Camera Photo
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                setCapturedInSession(0);
+                setCameraOpen(true);
+              }}
+            >
+              <Camera size={14} /> Open Camera
             </button>
           )}
         </div>
@@ -176,7 +257,7 @@ export const FilePicker: React.FC<{
       <input ref={inputRef} type="file" accept={accept} multiple={multiple} hidden onChange={handleSelect} />
       {allowCamera && (
         <input
-          ref={cameraInputRef}
+          ref={fallbackCameraInputRef}
           type="file"
           accept="image/*"
           capture="environment"
@@ -184,6 +265,69 @@ export const FilePicker: React.FC<{
           onChange={handleSelect}
         />
       )}
+
+      {cameraOpen && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setCameraOpen(false)}>
+          <div className="modal-panel" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Camera size={20} color="var(--primary)" /> Live Camera Capture
+              </h3>
+              <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                {capturedInSession > 0 && <Badge variant="green">{capturedInSession} captured</Badge>}
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'))}
+                >
+                  <RefreshCw size={14} /> Flip Camera
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCameraOpen(false)}>
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {cameraError ? (
+              <div style={{ padding: '1rem', background: 'var(--rose-soft)', color: 'var(--rose)', borderRadius: 10, marginBottom: '0.85rem' }}>
+                <p style={{ margin: '0 0 0.65rem' }}>{cameraError}</p>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => {
+                    setCameraOpen(false);
+                    fallbackCameraInputRef.current?.click();
+                  }}
+                >
+                  Try Device Camera Picker Instead
+                </button>
+              </div>
+            ) : (
+              <div style={{ background: '#000', borderRadius: 12, overflow: 'hidden', marginBottom: '0.85rem', textAlign: 'center' }}>
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  autoPlay
+                  style={{ width: '100%', maxHeight: '55vh', objectFit: 'contain', display: 'block' }}
+                />
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
+              <button type="button" className="btn btn-outline" onClick={() => setCameraOpen(false)}>
+                Done
+              </button>
+              {!cameraError && (
+                <button type="button" className="btn btn-emerald" onClick={handleCapturePhoto}>
+                  <Camera size={16} /> Capture Photo
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {files.length > 0 && (
         <div style={{ marginTop: '0.65rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
           {files.map((f, idx) => (

@@ -36,6 +36,7 @@ import { ModuleKey } from '../../types';
 import { canAccessModule } from '../../services/permissions';
 import { DUBAI_TZ, INDIA_TZ, formatFileSize, formatInTz } from '../../utils/time';
 import { BirthdayCelebration } from '../common/BirthdayCelebration';
+import { requestAppPermissionsOnLogin } from '../../services/notificationsSound';
 
 interface NavEntry {
   key: ModuleKey;
@@ -243,10 +244,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
 
           <div className="topbar-right">
+            {typeof Notification !== 'undefined' && Notification.permission === 'default' && (
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={async () => {
+                  await requestAppPermissionsOnLogin();
+                  refreshAll();
+                }}
+              >
+                <Bell size={14} /> Enable Alerts &amp; Camera
+              </button>
+            )}
             <button
               className="btn btn-outline btn-sm"
               onClick={() => refreshAll()}
-              title={`Auto-refreshes every 15s (Last synced: ${syncedClock})`}
+              title={`Auto-refreshes every 10s (Last synced: ${syncedClock})`}
             >
               <RefreshCw size={14} />
               <span>Sync: {syncedClock}</span>

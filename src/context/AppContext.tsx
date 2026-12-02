@@ -27,6 +27,11 @@ import {
   subscribeToCloudChanges,
   wipeAcademicYearData,
 } from '../services/cloudSync';
+import {
+  playNotificationSound,
+  showOsNotification,
+  unlockNotificationAudio,
+} from '../services/notificationsSound';
 
 interface ToastMessage {
   id: string;
@@ -151,10 +156,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (role) {
         const [notifs, msgs] = await Promise.all([getNotifications(role), getMessages()]);
-        setUnreadNotifs(notifs.filter((n) => !n.read).length);
+        const unreadList = notifs.filter((n) => !n.read);
+        setUnreadNotifs(unreadList.length);
         setUnreadChats(
           msgs.filter((m) => (role === 'teacher' ? !m.readByTeacher : !m.readByStudent)).length
         );
+
+        // Fire OS notification bar alert + sound when brand-new unread notifications arrive
+        const seenKey = `edubridge_seen_notifs_${role}`;
+        const existingRaw = localStorage.getItem(seenKey);
+        if (existingRaw === null) {
+          localStorage.setItem(seenKey, JSON.stringify(notifs.map((n) => n.id)));
+        } else {
+          try {
+            const seenSet = new Set<string>(JSON.parse(existingRaw) as string[]);
+            const freshUnread = unreadList.filter((n) => !seenSet.has(n.id));
+            if (freshUnread.length > 0) {
+              for (const n of freshUnread) {
+                seenSet.add(n.id);
+              }
+              localStorage.setItem(seenKey, JSON.stringify(Array.from(seenSet).slice(-200)));
+              const latest = freshUnread[0];
+              playNotificationSound();
+              showOsNotification(
+                freshUnread.length > 1 ? `EduBridge (${freshUnread.length} New Alerts)` : latest.title,
+                latest.message,
+                latest.id,
+                unreadList.length
+              ).catch(() => undefined);
+            }
+          } catch {
+            localStorage.setItem(seenKey, JSON.stringify(notifs.map((n) => n.id)));
+          }
+        }
       }
       setLastSyncedAt(new Date().toISOString());
       setDataRevision((r) => r + 1);
@@ -174,6 +208,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', 'dark');
+    const onFirstPointer = () => unlockNotificationAudio();
+    window.addEventListener('pointerdown', onFirstPointer, { once: true });
+    return () => window.removeEventListener('pointerdown', onFirstPointer);
   }, []);
 
   useEffect(() => {
@@ -184,45 +221,63 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const savedCloud = loadSavedCloudSession();
         if (savedCloud) {
           setCloudSyncContext(savedCloud);
-          try {
-            // Re-verify persisted username/password if online
-            const fresh = await loginWithUsername(savedCloud.username, savedCloud.password);
-            setCloudUser(fresh);
-            setRole(fresh.role);
-            setAuthMode('cloud');
-            setCloudSyncContext(fresh);
-            await pullAllFromCloud();
-            setCloudState(getCloudSyncState());
-          } catch (err) {
-            const msg = (err as Error).message;
-            if (msg === 'SUPABASE_SCHEMA_MISSING') {
-              setCloudState({
-                connected: true,
-                schemaReady: false,
-                schemaError: 'Run supabase/schema.sql in Supabase SQL Editor to create cloud tables.',
-                lastCloudSyncAt: null,
-              });
-            } else if (msg.toLowerCase().includes('invalid username or password')) {
-              // Teacher changed password or deactivated user in Supabase -> sign out cleanly
-              clearPersistentCloudSession();
-              setCloudSyncContext(null);
-              setCloudUser(null);
-              setAuthMode(null);
-              setRole(null);
-            }
-            // If network is offline, stay logged in smoothly with local IndexedDB cache!
-          }
+          setCloudUser(savedCloud);
+          setRole(savedCloud.role);
+          setAuthMode('cloud');
         } else if (role) {
           setAuthMode('offline');
           setCloudSyncContext(null);
         }
 
-        await refreshAll(false);
+        // Load local IndexedDB cache immediately so installed PWA opens instantaneously
+        const [subs, chs, fMap, stats, bday] = await Promise.all([
+          getSubjects(),
+          getChapters(),
+          getAllFilesMap(),
+          getStorageStats(),
+          getBirthdayStatus((savedCloud?.role ?? role) ?? 'student'),
+        ]);
+        setSubjects(subs);
+        setChapters(chs);
+        setFilesMap(fMap);
+        setStorageStats(stats);
+        setBirthdayStatus(bday);
       } catch (err) {
         console.error(err);
         showToast('Failed to initialize local IndexedDB storage.', 'error');
       } finally {
         setReady(true);
+      }
+
+      // Verify cloud credentials & pull latest Supabase updates in the background
+      const savedCloud = loadSavedCloudSession();
+      if (savedCloud) {
+        try {
+          const fresh = await loginWithUsername(savedCloud.username, savedCloud.password);
+          setCloudUser(fresh);
+          setRole(fresh.role);
+          setAuthMode('cloud');
+          setCloudSyncContext(fresh);
+          await pullAllFromCloud();
+          setCloudState(getCloudSyncState());
+          await refreshAll(false);
+        } catch (err) {
+          const msg = (err as Error).message;
+          if (msg === 'SUPABASE_SCHEMA_MISSING') {
+            setCloudState({
+              connected: true,
+              schemaReady: false,
+              schemaError: 'Run supabase/schema.sql in Supabase SQL Editor to create cloud tables.',
+              lastCloudSyncAt: null,
+            });
+          } else if (msg.toLowerCase().includes('invalid username or password')) {
+            clearPersistentCloudSession();
+            setCloudSyncContext(null);
+            setCloudUser(null);
+            setAuthMode(null);
+            setRole(null);
+          }
+        }
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
