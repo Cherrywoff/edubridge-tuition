@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { BookOpen, Lock, LogIn, ShieldCheck } from 'lucide-react';
+import { BookOpen, Lock, LogIn } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { requestAppPermissionsOnLogin } from '../../services/notificationsSound';
 
 export const LoginScreen: React.FC = () => {
-  const { loginAs, loginCloud, showToast } = useApp();
+  const { loginCloud, showToast } = useApp();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -87,7 +87,7 @@ export const LoginScreen: React.FC = () => {
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="Enter username (e.g. rudra or radheya)"
+              placeholder="Enter your username"
             />
           </div>
 
@@ -113,50 +113,6 @@ export const LoginScreen: React.FC = () => {
             Role permissions are enforced automatically for Teacher vs Student accounts.
           </div>
         </form>
-
-        <div
-          style={{
-            marginTop: '1.1rem',
-            padding: '0.8rem 1rem',
-            borderRadius: 12,
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border)',
-            fontSize: '0.8rem',
-            color: 'var(--text-muted)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 8,
-            flexWrap: 'wrap',
-          }}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <ShieldCheck size={15} color="var(--emerald)" />
-            No internet? Open local-only mode:
-          </span>
-          <span style={{ display: 'inline-flex', gap: 6 }}>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={async () => {
-                await requestAppPermissionsOnLogin();
-                loginAs('teacher');
-              }}
-            >
-              Offline Teacher
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={async () => {
-                await requestAppPermissionsOnLogin();
-                loginAs('student');
-              }}
-            >
-              Offline Student
-            </button>
-          </span>
-        </div>
       </div>
     </div>
   );
