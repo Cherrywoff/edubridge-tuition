@@ -120,7 +120,12 @@ export const ChatView: React.FC = () => {
             placeholder="Write a message or explain your doubt..."
           />
         </div>
-        <FilePicker label="Attach Question Photo / Notes (optional)" files={attachments} onChange={setAttachments} />
+        <FilePicker
+          accept="image/*,application/pdf,audio/*"
+          label="Attach Question Photo / Notes / Audio (optional)"
+          files={attachments}
+          onChange={setAttachments}
+        />
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.75rem' }}>
           <button type="submit" className="btn btn-primary">
             <Send size={15} /> Send Message

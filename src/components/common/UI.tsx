@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Trash2,
   Upload,
+  Volume2,
   X,
   ZoomIn,
   ZoomOut,
@@ -363,6 +364,20 @@ export const FilePicker: React.FC<{
   );
 };
 
+function isAudioFile(f: StoredFile): boolean {
+  return (
+    f.mimeType.startsWith('audio/') ||
+    /\.(mp3|wav|ogg|m4a|aac|opus)$/i.test(f.name)
+  );
+}
+
+function isVideoFile(f: StoredFile): boolean {
+  return (
+    f.mimeType.startsWith('video/') ||
+    /\.(mp4|mov|m4v|webm)$/i.test(f.name)
+  );
+}
+
 export const FileAttachmentList: React.FC<{
   fileIds: string[];
   filesMap: Record<string, StoredFile>;
@@ -409,6 +424,7 @@ export const FileAttachmentList: React.FC<{
         {items.map((f, idx) => {
           const isImg = f.mimeType.startsWith('image/');
           const isPdf = f.mimeType === 'application/pdf';
+          const isAudio = isAudioFile(f);
           return (
             <div
               key={f.id}
@@ -420,7 +436,8 @@ export const FileAttachmentList: React.FC<{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.6rem',
-                maxWidth: 310,
+                maxWidth: isAudio ? 340 : 310,
+                width: isAudio ? '100%' : undefined,
               }}
             >
               {isImg ? (
@@ -439,14 +456,14 @@ export const FileAttachmentList: React.FC<{
                     width: 42,
                     height: 42,
                     borderRadius: 8,
-                    background: isPdf ? 'var(--rose-soft)' : 'var(--primary-soft)',
-                    color: isPdf ? 'var(--rose)' : 'var(--primary)',
+                    background: isPdf ? 'var(--rose-soft)' : isAudio ? 'var(--emerald-soft)' : 'var(--primary-soft)',
+                    color: isPdf ? 'var(--rose)' : isAudio ? 'var(--emerald)' : 'var(--primary)',
                     display: 'grid',
                     placeItems: 'center',
                     flexShrink: 0,
                   }}
                 >
-                  <FileText size={20} />
+                  {isAudio ? <Volume2 size={20} /> : <FileText size={20} />}
                 </div>
               )}
               <div style={{ minWidth: 0, flex: 1 }}>
@@ -456,6 +473,14 @@ export const FileAttachmentList: React.FC<{
                 <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
                   {formatFileSize(f.size)}
                 </div>
+                {isAudio && (
+                  <audio
+                    controls
+                    preload="metadata"
+                    src={urls[f.id]}
+                    style={{ width: '100%', height: 32, marginTop: '0.35rem' }}
+                  />
+                )}
                 <div style={{ display: 'flex', gap: '0.25rem', marginTop: '0.2rem' }}>
                   <button
                     type="button"
@@ -576,6 +601,18 @@ export const FileAttachmentList: React.FC<{
                 />
               ) : activeFile.mimeType === 'text/html' ? (
                 <SafeHtmlPreview blob={activeFile.blob} title={activeFile.name} />
+              ) : isAudioFile(activeFile) ? (
+                <div style={{ color: '#E2E8F0', padding: '4rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
+                  <Volume2 size={44} style={{ color: '#34D399' }} />
+                  <div style={{ fontWeight: 700, fontSize: '1rem' }}>{activeFile.name}</div>
+                  <audio controls autoPlay src={activeUrl} style={{ width: '100%', maxWidth: 460 }} />
+                </div>
+              ) : isVideoFile(activeFile) ? (
+                <video
+                  controls
+                  src={activeUrl}
+                  style={{ maxWidth: '100%', maxHeight: '65vh', borderRadius: 8 }}
+                />
               ) : (
                 <div style={{ color: '#E2E8F0', padding: '3rem' }}>
                   <p>Preview not supported for {activeFile.mimeType}. Use Download to open locally.</p>

@@ -13,3 +13,7 @@ dist/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# Offline private teaching workspace (presentations, Blooket CSVs, student homework checks)
+Teaching_Workspace/
+

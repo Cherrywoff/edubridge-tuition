@@ -115,6 +115,143 @@ export async function uploadFileToCloud(fileRecord: StoredFile): Promise<void> {
   });
 }
 
+interface RemoteFileMeta {
+  id: string;
+  name?: string;
+  mimeType?: string;
+  size?: number;
+  storagePath?: string;
+  category: string;
+  uploadedBy: UserRole;
+  createdAt?: string;
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+  html: 'text/html',
+  htm: 'text/html',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  opus: 'audio/opus',
+  webm: 'audio/webm',
+  mp4: 'video/mp4',
+  csv: 'text/csv',
+  txt: 'text/plain',
+};
+
+function inferMimeType(fileName: string, candidate?: string): string {
+  if (candidate && candidate !== 'application/octet-stream') {
+    return candidate;
+  }
+  const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
+  return MIME_BY_EXT[ext] || candidate || 'application/octet-stream';
+}
+
+function collectFileIdsFromValue(value: unknown, out: Set<string>): void {
+  if (typeof value === 'string') {
+    if (value.startsWith('file-')) out.add(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectFileIdsFromValue(item, out);
+    return;
+  }
+  if (value && typeof value === 'object') {
+    for (const v of Object.values(value as Record<string, unknown>)) {
+      collectFileIdsFromValue(v, out);
+    }
+  }
+}
+
+function collectReferencedRemoteFiles(
+  grouped: Partial<Record<StoreName, Record<string, unknown>[]>>
+): Map<string, RemoteFileMeta> {
+  const refs = new Map<string, RemoteFileMeta>();
+  for (const [storeName, records] of Object.entries(grouped)) {
+    if (!records) continue;
+    for (const rec of records) {
+      const subIds = Array.isArray(rec.submissionFileIds) ? (rec.submissionFileIds as unknown[]) : [];
+      for (const sid of subIds) {
+        if (typeof sid === 'string' && sid.startsWith('file-')) {
+          refs.set(sid, { id: sid, category: 'Homework Submission', uploadedBy: 'student' });
+        }
+      }
+
+      const found = new Set<string>();
+      collectFileIdsFromValue(rec, found);
+      const defaultRole: UserRole =
+        rec.uploadedBy === 'student' || rec.senderRole === 'student' ? 'student' : 'teacher';
+      const defaultCategory =
+        storeName === 'textbookPages'
+          ? 'Textbook Page'
+          : storeName === 'messages'
+          ? 'Chat Attachment'
+          : storeName;
+
+      for (const fid of found) {
+        if (!refs.has(fid)) {
+          refs.set(fid, {
+            id: fid,
+            category: defaultCategory,
+            uploadedBy: defaultRole,
+            createdAt: typeof rec.createdAt === 'string' ? rec.createdAt : undefined,
+          });
+        }
+      }
+    }
+  }
+  return refs;
+}
+
+async function resolveAndDownloadRemoteFile(meta: RemoteFileMeta): Promise<StoredFile | null> {
+  let fileName = meta.name;
+  let storagePath = meta.storagePath;
+  let storageMime: string | undefined;
+  let storageCreatedAt: string | undefined;
+
+  if (!storagePath || !fileName) {
+    const { data: listed, error: listErr } = await supabase.storage
+      .from(BUCKET_NAME)
+      .list(meta.id, { limit: 10 });
+    if (listErr || !listed || listed.length === 0) return null;
+    const fileObj = listed.find((o) => o.name && !o.name.startsWith('.') && o.name !== '.emptyFolderPlaceholder');
+    if (!fileObj) return null;
+    fileName = fileObj.name;
+    storagePath = `${meta.id}/${fileName}`;
+    storageMime = typeof fileObj.metadata?.mimetype === 'string' ? fileObj.metadata.mimetype : undefined;
+    storageCreatedAt = fileObj.created_at ?? undefined;
+  }
+
+  const { data: downloadedBlob, error: dlErr } = await supabase.storage
+    .from(BUCKET_NAME)
+    .download(storagePath);
+  if (dlErr || !downloadedBlob) return null;
+
+  const mimeType = inferMimeType(fileName, meta.mimeType || storageMime || downloadedBlob.type);
+  const typedBlob =
+    downloadedBlob.type === mimeType ? downloadedBlob : new Blob([downloadedBlob], { type: mimeType });
+
+  return {
+    id: meta.id,
+    name: fileName,
+    mimeType,
+    size: meta.size || typedBlob.size,
+    blob: typedBlob,
+    category: meta.category,
+    uploadedBy: meta.uploadedBy,
+    createdAt: meta.createdAt || storageCreatedAt || new Date().toISOString(),
+  };
+}
+
 export async function pullAllFromCloud(): Promise<{ pulledRecords: number; pulledFiles: number }> {
   if (!activeCloudSession) return { pulledRecords: 0, pulledFiles: 0 };
 
@@ -165,26 +302,42 @@ export async function pullAllFromCloud(): Promise<{ pulledRecords: number; pulle
     }
   }
 
-  let pulledFiles = 0;
-  const { data: remoteFiles } = await supabase.from('edu_files').select('*');
-  if (remoteFiles) {
-    for (const rf of remoteFiles) {
-      const existing = await getByKey<StoredFile>('files', rf.id);
-      if (existing) continue;
-      const { data: downloadedBlob } = await supabase.storage
-        .from(BUCKET_NAME)
-        .download(rf.storage_path);
-      if (downloadedBlob) {
-        const localFile: StoredFile = {
+  // Merge file metadata from edu_files (when readable) AND all file-* IDs referenced in synced records,
+  // falling back to Storage bucket listing so peer-uploaded files sync even if edu_files REST returns 401.
+  const remoteCandidates = collectReferencedRemoteFiles(grouped);
+  try {
+    const { data: remoteFiles } = await supabase.from('edu_files').select('*');
+    if (remoteFiles) {
+      for (const rf of remoteFiles) {
+        remoteCandidates.set(rf.id, {
           id: rf.id,
           name: rf.name,
           mimeType: rf.mime_type,
-          size: Number(rf.size_bytes) || downloadedBlob.size,
-          blob: downloadedBlob,
+          size: Number(rf.size_bytes) || undefined,
+          storagePath: rf.storage_path,
           category: rf.category,
           uploadedBy: rf.uploaded_by,
           createdAt: rf.created_at,
-        };
+        });
+      }
+    }
+  } catch {
+    // Fallback to Storage lookup for referenced files continues below
+  }
+
+  const missingMetas: RemoteFileMeta[] = [];
+  for (const meta of remoteCandidates.values()) {
+    const existing = await getByKey<StoredFile>('files', meta.id);
+    if (!existing) missingMetas.push(meta);
+  }
+
+  let pulledFiles = 0;
+  const BATCH_SIZE = 5;
+  for (let i = 0; i < missingMetas.length; i += BATCH_SIZE) {
+    const batch = missingMetas.slice(i, i + BATCH_SIZE);
+    const downloaded = await Promise.all(batch.map((meta) => resolveAndDownloadRemoteFile(meta).catch(() => null)));
+    for (const localFile of downloaded) {
+      if (localFile) {
         await putItemLocalOnly('files', localFile);
         pulledFiles += 1;
       }
