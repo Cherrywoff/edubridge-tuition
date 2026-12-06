@@ -632,6 +632,7 @@ export async function saveWeeklyTest(
     testName: string;
     weekNumber: number;
     subjectId: string;
+    subjectIds?: string[];
     chapterIds: string[];
     totalMarks: number;
     durationMinutes: number;
@@ -649,11 +650,15 @@ export async function saveWeeklyTest(
     const saved = await saveUploadedFile(f, f.name, 'weekly-test', role);
     qpIds.push(saved.id);
   }
+  const resolvedSubjectIds = Array.from(
+    new Set((input.subjectIds && input.subjectIds.length > 0 ? input.subjectIds : [input.subjectId]).filter(Boolean))
+  );
   const test: WeeklyTest = {
     id: input.id ?? uid('wt'),
     testName: input.testName.trim(),
     weekNumber: Number(input.weekNumber) || 1,
-    subjectId: input.subjectId,
+    subjectId: resolvedSubjectIds[0] ?? input.subjectId,
+    subjectIds: resolvedSubjectIds,
     chapterIds: input.chapterIds,
     questionPaperFileIds: qpIds,
     totalMarks: Number(input.totalMarks) || 25,

@@ -169,6 +169,7 @@ export interface WeeklyTest {
   testName: string;
   weekNumber: number;
   subjectId: string;
+  subjectIds?: string[];
   chapterIds: string[];
   questionPaperFileIds: string[];
   totalMarks: number;

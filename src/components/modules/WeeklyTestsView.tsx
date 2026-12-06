@@ -26,7 +26,7 @@ export const WeeklyTestsView: React.FC = () => {
 
   const [testName, setTestName] = useState('');
   const [weekNumber, setWeekNumber] = useState('8');
-  const [subjectId, setSubjectId] = useState('');
+  const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
   const [selectedChapterIds, setSelectedChapterIds] = useState<string[]>([]);
   const [totalMarks, setTotalMarks] = useState('25');
   const [durationMinutes, setDurationMinutes] = useState('45');
@@ -48,23 +48,42 @@ export const WeeklyTestsView: React.FC = () => {
   }, [role, dataRevision]);
 
   useEffect(() => {
-    if (!subjectId && subjects.length) setSubjectId(subjects[0].id);
-  }, [subjects, subjectId]);
+    if (selectedSubjectIds.length === 0 && subjects.length) {
+      setSelectedSubjectIds([subjects[0].id]);
+    }
+  }, [subjects, selectedSubjectIds.length]);
 
   if (!role) return null;
 
   const subMap = new Map(subjects.map((s) => [s.id, s]));
   const chMap = new Map(chapters.map((c) => [c.id, c]));
-  const subjectChapters = chapters.filter((c) => c.subjectId === subjectId);
+  const subjectChapters = chapters.filter((c) => selectedSubjectIds.includes(c.subjectId));
+
+  const toggleSubject = (sid: string, checked: boolean) => {
+    setSelectedSubjectIds((prev) => {
+      const next = checked ? Array.from(new Set([...prev, sid])) : prev.filter((id) => id !== sid);
+      if (!checked) {
+        setSelectedChapterIds((chPrev) =>
+          chPrev.filter((cid) => chMap.get(cid)?.subjectId !== sid)
+        );
+      }
+      return next;
+    });
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!testName.trim()) return;
+    if (selectedSubjectIds.length === 0) {
+      showToast('Select at least one subject for the weekly test.', 'error');
+      return;
+    }
     try {
       await saveWeeklyTest(role, {
         testName,
         weekNumber: Number(weekNumber),
-        subjectId,
+        subjectId: selectedSubjectIds[0],
+        subjectIds: selectedSubjectIds,
         chapterIds: selectedChapterIds,
         totalMarks: Number(totalMarks),
         durationMinutes: Number(durationMinutes),
@@ -102,7 +121,7 @@ export const WeeklyTestsView: React.FC = () => {
       {showCreate && role === 'teacher' && (
         <form className="card" style={{ marginBottom: '1.25rem' }} onSubmit={handleCreate}>
           <h3 style={{ marginTop: 0 }}>Create Weekly Test</h3>
-          <div className="grid-3">
+          <div className="grid-2">
             <div className="form-group">
               <label className="form-label">Test Name *</label>
               <input className="input" required value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="e.g., Sunday Weekly Test #8" />
@@ -111,11 +130,20 @@ export const WeeklyTestsView: React.FC = () => {
               <label className="form-label">Week Number</label>
               <input type="number" className="input" min={1} value={weekNumber} onChange={(e) => setWeekNumber(e.target.value)} />
             </div>
-            <div className="form-group">
-              <label className="form-label">Subject</label>
-              <select className="select" value={subjectId} onChange={(e) => { setSubjectId(e.target.value); setSelectedChapterIds([]); }}>
-                {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Subjects Covered (select one or more) *</label>
+            <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap', padding: '0.45rem 0' }}>
+              {subjects.map((s) => (
+                <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.9rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={selectedSubjectIds.includes(s.id)}
+                    onChange={(e) => toggleSubject(s.id, e.target.checked)}
+                  />
+                  {s.name}
+                </label>
+              ))}
             </div>
           </div>
           <div className="grid-4">
@@ -151,7 +179,7 @@ export const WeeklyTestsView: React.FC = () => {
                         )
                       }
                     />
-                    Ch {c.number}: {c.name}
+                    Ch {c.number}: {c.name} ({subMap.get(c.subjectId)?.name})
                   </label>
                 ))}
               </div>
@@ -181,7 +209,9 @@ export const WeeklyTestsView: React.FC = () => {
                   <div>
                     <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.35rem' }}>
                       <Badge variant="violet">Week #{t.weekNumber}</Badge>
-                      <Badge variant="blue">{subMap.get(t.subjectId)?.name}</Badge>
+                      {(t.subjectIds && t.subjectIds.length > 0 ? t.subjectIds : [t.subjectId]).map((sid) => (
+                        <Badge key={sid} variant="blue">{subMap.get(sid)?.name ?? sid}</Badge>
+                      ))}
                       <StatusBadge status={t.status} />
                       <Badge variant="slate">{t.totalMarks} Marks • {t.durationMinutes} mins</Badge>
                     </div>
