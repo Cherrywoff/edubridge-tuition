@@ -16,7 +16,7 @@ export const FeeManagementView: React.FC = () => {
   const [editId, setEditId] = useState<string | undefined>();
   const [monthLabel, setMonthLabel] = useState('');
   const [dueDate, setDueDate] = useState(todayDateInTz(DUBAI_TZ));
-  const [amountDue, setAmountDue] = useState('12000');
+  const [amountDue, setAmountDue] = useState('7000');
   const [amountPaid, setAmountPaid] = useState('0');
   const [paymentDate, setPaymentDate] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Bank Transfer');
@@ -67,6 +67,7 @@ export const FeeManagementView: React.FC = () => {
       });
       setEditId(undefined);
       setMonthLabel('');
+      setAmountDue('7000');
       setAmountPaid('0');
       setPaymentDate('');
       setTransactionRef('');
@@ -94,6 +95,7 @@ export const FeeManagementView: React.FC = () => {
               onClick={() => {
                 setEditId(undefined);
                 setMonthLabel('');
+                setAmountDue('7000');
                 setAmountPaid('0');
                 setShowForm((v) => !v);
               }}

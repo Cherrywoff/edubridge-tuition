@@ -255,18 +255,29 @@ async function resolveAndDownloadRemoteFile(meta: RemoteFileMeta): Promise<Store
 export async function pullAllFromCloud(): Promise<{ pulledRecords: number; pulledFiles: number }> {
   if (!activeCloudSession) return { pulledRecords: 0, pulledFiles: 0 };
 
-  const { data: records, error } = await supabase.rpc('fetch_role_records', {
-    p_username: activeCloudSession.username,
-    p_password: activeCloudSession.password,
-  });
+  const records: { store_name: string; id: string; data: Record<string, unknown> }[] = [];
+  let offset = 0;
+  while (true) {
+    const { data: batch, error } = await supabase
+      .rpc('fetch_role_records', {
+        p_username: activeCloudSession.username,
+        p_password: activeCloudSession.password,
+      })
+      .range(offset, offset + 999);
 
-  if (error) {
-    if (error.message.includes('does not exist') || error.code === '42883' || error.code === 'PGRST202') {
-      schemaReady = false;
-      schemaError = 'Run supabase/schema.sql in Supabase SQL Editor to initialize cloud tables.';
-      return { pulledRecords: 0, pulledFiles: 0 };
+    if (error) {
+      if (error.message.includes('does not exist') || error.code === '42883' || error.code === 'PGRST202') {
+        schemaReady = false;
+        schemaError = 'Run supabase/schema.sql in Supabase SQL Editor to initialize cloud tables.';
+        return { pulledRecords: 0, pulledFiles: 0 };
+      }
+      throw new Error(error.message);
     }
-    throw new Error(error.message);
+
+    const page = (batch as { store_name: string; id: string; data: Record<string, unknown> }[]) ?? [];
+    records.push(...page);
+    if (page.length < 1000) break;
+    offset += 1000;
   }
 
   schemaReady = true;

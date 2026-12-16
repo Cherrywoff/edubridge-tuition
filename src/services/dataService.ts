@@ -1457,7 +1457,9 @@ export async function saveDailyProgress(
 
 export async function getNotifications(role: UserRole): Promise<AppNotification[]> {
   const list = await getAll<AppNotification>('notifications');
-  return list.filter((n) => n.targetRole === role).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return list
+    .filter((n) => n.targetRole === role && n.id !== 'bday-public-config')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function markNotificationRead(role: UserRole, id: string): Promise<void> {
@@ -1606,6 +1608,20 @@ export async function saveStudentProfile(
     updatedAt: nowUtcIso(),
   };
   await putItem('studentProfiles', record);
+  await putItem('notifications', {
+    id: 'bday-public-config',
+    targetRole: 'student',
+    category: 'System',
+    title: 'Birthday Celebration Config',
+    message: JSON.stringify({
+      dateOfBirth: record.dateOfBirth,
+      nickname: record.nickname || record.fullName.split(' ')[0] || 'Student',
+      birthdayWishMessage: record.birthdayWishMessage,
+      previewBirthdayCelebration: Boolean(record.previewBirthdayCelebration),
+    }),
+    read: true,
+    createdAt: record.updatedAt,
+  });
   await logActivity(role, 'Updated Student Profile Vault', 'Student Profile', `${record.fullName} (DOB: ${record.dateOfBirth})`);
   return record;
 }
@@ -1625,7 +1641,17 @@ export interface BirthdayStatus {
  */
 export async function getBirthdayStatus(role: UserRole): Promise<BirthdayStatus> {
   const profiles = await getAll<StudentPrivateProfile>('studentProfiles');
-  const p = profiles[0];
+  let p: Partial<StudentPrivateProfile> | undefined = profiles[0];
+  if (!p) {
+    const bdayCfg = await getByKey<AppNotification>('notifications', 'bday-public-config');
+    if (bdayCfg?.message) {
+      try {
+        p = JSON.parse(bdayCfg.message) as Partial<StudentPrivateProfile>;
+      } catch {
+        p = undefined;
+      }
+    }
+  }
   if (!p) {
     return {
       isBirthdayToday: false,
@@ -1659,10 +1685,10 @@ export async function getBirthdayStatus(role: UserRole): Promise<BirthdayStatus>
   return {
     isBirthdayToday,
     isPreviewActive: Boolean(p.previewBirthdayCelebration) && !isActualBirthday,
-    studentName: p.nickname || p.fullName.split(' ')[0] || 'Student',
+    studentName: p.nickname || p.fullName?.split(' ')[0] || 'Student',
     turningAge,
     daysUntilBirthday,
-    wishMessage: p.birthdayWishMessage || `Happy Birthday ${p.nickname || p.fullName}! Wishing you an amazing year ahead!`,
-    dateOfBirth: role === 'teacher' ? p.dateOfBirth : null,
+    wishMessage: p.birthdayWishMessage || `Happy Birthday ${p.nickname || p.fullName || 'Rudra'}! Wishing you an amazing year ahead!`,
+    dateOfBirth: role === 'teacher' ? (p.dateOfBirth || null) : null,
   };
 }

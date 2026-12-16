@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, CheckCheck, MessageSquare, Send } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { getMessages, markMessagesRead, sendChatMessage } from '../../services/dataService';
@@ -12,6 +12,7 @@ export const ChatView: React.FC = () => {
   const [topicTag, setTopicTag] = useState('General');
   const [attachments, setAttachments] = useState<File[]>([]);
   const [filterTopic, setFilterTopic] = useState('ALL');
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!role) return;
@@ -28,7 +29,14 @@ export const ChatView: React.FC = () => {
   if (!role) return null;
 
   const topicOptions = ['General', ...subjects.map((s) => `Doubt — ${s.name}`), 'Homework', 'Exam Prep'];
-  const filtered = messages.filter((m) => filterTopic === 'ALL' || m.topicTag === filterTopic);
+  const filtered = messages
+    .filter((m) => filterTopic === 'ALL' || m.topicTag === filterTopic)
+    .slice()
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+  }, [filtered.length]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,6 +44,8 @@ export const ChatView: React.FC = () => {
       await sendChatMessage(role, text, topicTag, attachments);
       setText('');
       setAttachments([]);
+      const updated = await getMessages();
+      setMessages(updated);
       await refreshAll();
     } catch (err) {
       showToast((err as Error).message, 'error');
@@ -99,6 +109,7 @@ export const ChatView: React.FC = () => {
             );
           })
         )}
+        <div ref={bottomRef} />
       </div>
 
       <form className="card" onSubmit={handleSend}>
