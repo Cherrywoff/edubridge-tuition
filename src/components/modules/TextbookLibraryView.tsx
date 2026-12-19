@@ -87,7 +87,7 @@ export const TextbookLibraryView: React.FC = () => {
       return showToast('Select a subject and chapter first.', 'error');
     }
     if (pageFiles.length === 0) {
-      return showToast('Capture or choose at least one page image.', 'error');
+      return showToast('Capture or choose at least one page image or PDF.', 'error');
     }
     try {
       for (const file of pageFiles) {
@@ -285,13 +285,13 @@ export const TextbookLibraryView: React.FC = () => {
             {lastSavedCount > 0 && <Badge variant="green">{lastSavedCount} page(s) saved in this session</Badge>}
           </div>
           <p style={{ margin: '0 0 0.75rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-            Next page number will be assigned automatically (#{chapterPages.length + 1}). Capture a photo using your tablet camera or upload image files.
+            Next page number will be assigned automatically (#{chapterPages.length + 1}). Capture a photo using your tablet camera or upload image / PDF files.
           </p>
           <FilePicker
-            accept="image/*"
+            accept="image/*,application/pdf,.pdf"
             multiple
             allowCamera
-            label="Capture Textbook Page Photo or Browse Images"
+            label="Capture Textbook Page Photo or Browse Images / PDFs"
             files={pageFiles}
             onChange={setPageFiles}
           />
