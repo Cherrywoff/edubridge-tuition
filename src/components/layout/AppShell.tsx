@@ -36,6 +36,7 @@ import { ModuleKey } from '../../types';
 import { canAccessModule } from '../../services/permissions';
 import { DUBAI_TZ, INDIA_TZ, formatFileSize, formatInTz } from '../../utils/time';
 import { BirthdayCelebration } from '../common/BirthdayCelebration';
+import { ChristmasDecor, isChristmasSeason } from '../common/ChristmasDecor';
 import { requestAppPermissionsOnLogin } from '../../services/notificationsSound';
 
 interface NavEntry {
@@ -136,7 +137,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <BookOpen size={20} />
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--text-primary)' }}>EduBridge</div>
+            <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--text-primary)' }}>
+              EduBridge {isChristmasSeason(now) ? '🎄' : ''}
+            </div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
               {role === 'teacher' ? 'Teacher Portal (India)' : 'Class 6 Portal (IHS Dubai)'}
             </div>
@@ -204,6 +207,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </aside>
 
       <div className="main-area">
+        <ChristmasDecor />
         <div className="demo-strip no-print">
           <span>
             {authMode === 'cloud' ? (
