@@ -16,9 +16,21 @@
         <div>
           <div style="font-size:1.25rem;font-weight:800;color:#F8FAFC;margin-bottom:0.35rem;">EduBridge</div>
           <div style="font-size:0.9rem;">Starting workspace...</div>
+          <div id="eb-boot-help" style="display:none;margin-top:1rem;">
+            <p style="font-size:0.82rem;color:#94A3B8;margin:0 0 0.6rem;">Taking longer than usual? Stale cache may be blocking startup.</p>
+            <button type="button" onclick="(async()=>{try{if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()));}if('caches'in window){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));}}catch(e){}location.reload();})()" style="padding:0.5rem 1rem;border-radius:8px;border:none;background:#2563EB;color:#fff;font-weight:700;cursor:pointer;">Clear Cache &amp; Reload</button>
+          </div>
         </div>
       </div>
     </div>
+    <script>
+      setTimeout(function () {
+        if (!window.__EDUBRIDGE_MOUNTED__) {
+          var el = document.getElementById('eb-boot-help');
+          if (el) el.style.display = 'block';
+        }
+      }, 6000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

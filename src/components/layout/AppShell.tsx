@@ -14,6 +14,7 @@ import {
   FileText,
   FolderKanban,
   Gamepad2,
+  Gift,
   HardDrive,
   LayoutDashboard,
   Lightbulb,
@@ -65,6 +66,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   } = useApp();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date());
+  const [teacherChristmasPreview, setTeacherChristmasPreview] = useState(false);
+  const [testGiftTrigger, setTestGiftTrigger] = useState(0);
 
   // Live ticking clock synced every second for India (IST) and Dubai (GST)
   useEffect(() => {
@@ -207,7 +210,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </aside>
 
       <div className="main-area">
-        <ChristmasDecor />
+        <ChristmasDecor
+          role={role}
+          teacherPreviewTheme={teacherChristmasPreview}
+          forceOpenGift={testGiftTrigger}
+        />
         <div className="demo-strip no-print">
           <span>
             {authMode === 'cloud' ? (
@@ -248,6 +255,32 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
 
           <div className="topbar-right">
+            {role === 'teacher' && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{
+                    background: 'linear-gradient(135deg, #B91C1C, #15803D)',
+                    color: '#FEF3C7',
+                    border: '1px solid rgba(251, 191, 36, 0.55)',
+                    fontWeight: 700,
+                  }}
+                  onClick={() => setTestGiftTrigger((n) => n + 1)}
+                  title="Teacher-only: Test the Christmas Mystery Gift popup"
+                >
+                  <Gift size={14} /> Test Mystery Gift
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setTeacherChristmasPreview((v) => !v)}
+                  title="Teacher-only: Preview full 25 Dec Christmas theme"
+                >
+                  <span>{teacherChristmasPreview ? '🎄 Exit X-Mas Preview' : '🎄 Preview X-Mas'}</span>
+                </button>
+              </>
+            )}
             {typeof Notification !== 'undefined' && Notification.permission === 'default' && (
               <button
                 className="btn btn-primary btn-sm"

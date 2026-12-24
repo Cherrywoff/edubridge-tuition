@@ -215,6 +215,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     (async () => {
+      const safetyTimer = window.setTimeout(() => setReady(true), 5000);
       try {
         await ensureDemoDataSeeded(false, false);
 
@@ -246,6 +247,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.error(err);
         showToast('Failed to initialize local IndexedDB storage.', 'error');
       } finally {
+        window.clearTimeout(safetyTimer);
         setReady(true);
       }
 

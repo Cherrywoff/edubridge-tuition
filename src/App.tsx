@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Component, ErrorInfo, ReactNode, useEffect } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { canAccessModule } from './services/permissions';
 import { LoginScreen } from './components/layout/LoginScreen';
@@ -116,11 +116,93 @@ const ActiveWorkspace: React.FC = () => {
   return <AppShell>{renderModule()}</AppShell>;
 };
 
+interface ErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { hasError: false, errorMessage: '' };
+
+  static getDerivedStateFromError(err: Error): ErrorBoundaryState {
+    return { hasError: true, errorMessage: err?.message || 'Unexpected rendering error' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('EduBridge ErrorBoundary caught:', error, info);
+  }
+
+  private handleClearAndReload = async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {
+      // Ignore cache clear errors
+    }
+    window.location.reload();
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          style={{
+            minHeight: '100vh',
+            display: 'grid',
+            placeItems: 'center',
+            background: '#0B1120',
+            color: '#F8FAFC',
+            padding: '1.5rem',
+            textAlign: 'center',
+            fontFamily: 'system-ui, sans-serif',
+          }}
+        >
+          <div style={{ maxWidth: 460, background: '#111827', border: '1px solid #334155', borderRadius: 14, padding: '1.5rem' }}>
+            <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.2rem' }}>EduBridge Recovery</h2>
+            <p style={{ margin: '0 0 1rem', color: '#94A3B8', fontSize: '0.9rem' }}>
+              Something interrupted the app startup ({this.state.errorMessage}). Tap below to clear stale cache and reopen cleanly.
+            </p>
+            <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                style={{ padding: '0.55rem 1rem', borderRadius: 8, border: '1px solid #475569', background: '#1E293B', color: '#F8FAFC', cursor: 'pointer' }}
+              >
+                Reload App
+              </button>
+              <button
+                type="button"
+                onClick={this.handleClearAndReload}
+                style={{ padding: '0.55rem 1rem', borderRadius: 8, border: 'none', background: '#2563EB', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Clear Cache &amp; Reopen
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function App() {
+  useEffect(() => {
+    (window as unknown as { __EDUBRIDGE_MOUNTED__?: boolean }).__EDUBRIDGE_MOUNTED__ = true;
+  }, []);
+
   return (
-    <AppProvider>
-      <ActiveWorkspace />
-    </AppProvider>
+    <AppErrorBoundary>
+      <AppProvider>
+        <ActiveWorkspace />
+      </AppProvider>
+    </AppErrorBoundary>
   );
 }
 
