@@ -10,7 +10,7 @@ export function isChristmasSeason(date: Date = new Date()): boolean {
   }).formatToParts(date);
   const m = parts.find((p) => p.type === 'month')?.value;
   const d = parts.find((p) => p.type === 'day')?.value;
-  return m === '12' && (d === '24' || d === '25' || d === '26');
+  return m === '12' && d === '25';
 }
 
 const LIGHT_COLORS = ['#EF4444', '#22C55E', '#FBBF24', '#38BDF8', '#EC4899'];
