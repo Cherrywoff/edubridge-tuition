@@ -379,16 +379,16 @@ function isVideoFile(f: StoredFile): boolean {
 }
 
 export const FileAttachmentList: React.FC<{
-  fileIds: string[];
+  fileIds?: string[];
   filesMap: Record<string, StoredFile>;
   onDeleteFileId?: (fileId: string) => void;
   onReplaceFileId?: (fileId: string, newFile: File) => void;
-}> = ({ fileIds, filesMap, onDeleteFileId, onReplaceFileId }) => {
+}> = ({ fileIds = [], filesMap, onDeleteFileId, onReplaceFileId }) => {
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
 
   const items = useMemo(
-    () => fileIds.map((id) => filesMap[id]).filter((f): f is StoredFile => Boolean(f)),
+    () => (Array.isArray(fileIds) ? fileIds : []).map((id) => filesMap[id]).filter((f): f is StoredFile => Boolean(f)),
     [fileIds, filesMap]
   );
 
