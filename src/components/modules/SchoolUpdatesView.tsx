@@ -54,9 +54,9 @@ export const SchoolUpdatesView: React.FC = () => {
     const q = search.toLowerCase();
     const matchQ =
       !q ||
-      item.title.toLowerCase().includes(q) ||
-      item.description.toLowerCase().includes(q) ||
-      item.examAssociation.toLowerCase().includes(q);
+      (item.title ?? '').toLowerCase().includes(q) ||
+      (item.description ?? '').toLowerCase().includes(q) ||
+      (item.examAssociation ?? '').toLowerCase().includes(q);
     return matchCat && matchQ;
   });
 
@@ -147,7 +147,11 @@ export const SchoolUpdatesView: React.FC = () => {
                     <StatusBadge status={item.teacherStatus} />
                   </div>
                   <h3 style={{ margin: '0 0 0.25rem', fontSize: '1.08rem' }}>{item.title}</h3>
-                  <TimestampDisplay utcIso={item.uploadedAt} role={role} label={`Uploaded by ${item.uploadedBy}`} />
+                  <TimestampDisplay
+                    utcIso={item.uploadedAt || (item as unknown as { createdAt?: string }).createdAt || new Date().toISOString()}
+                    role={role}
+                    label={`Uploaded by ${item.uploadedBy || 'teacher'}`}
+                  />
                 </div>
                 {role === 'teacher' && (
                   <button className="btn btn-ghost btn-sm" style={{ color: 'var(--rose)' }} onClick={() => setDeleteTarget(item)}>
@@ -172,7 +176,7 @@ export const SchoolUpdatesView: React.FC = () => {
                     className="input"
                     style={{ flex: '1 1 220px' }}
                     placeholder="Add acknowledgement remark..."
-                    value={noteDrafts[item.id] ?? item.teacherNote}
+                    value={noteDrafts[item.id] ?? item.teacherNote ?? ''}
                     onChange={(e) => setNoteDrafts((p) => ({ ...p, [item.id]: e.target.value }))}
                   />
                   <button
