@@ -3,6 +3,10 @@
     {
       "source": "/sb/:path*",
       "destination": "https://dofeuevgnctascfjiygk.supabase.co/:path*"
+    },
+    {
+      "source": "/((?!sb/|assets/|icons/|manifest\\.webmanifest|sw\\.js|offline\\.html).*)",
+      "destination": "/index.html"
     }
   ]
 }

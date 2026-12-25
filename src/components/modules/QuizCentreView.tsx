@@ -42,7 +42,7 @@ export const QuizCentreView: React.FC = () => {
   const [chapterId, setChapterId] = useState('');
   const [title, setTitle] = useState('');
   const [instructions, setInstructions] = useState('');
-  const [externalUrl, setExternalUrl] = useState('https://www.blooket.com/');
+  const [externalUrl, setExternalUrl] = useState('');
   const [available, setAvailable] = useState(true);
   const [assignedToStudent, setAssignedToStudent] = useState(true);
   const [completionStatus, setCompletionStatus] = useState<DailyQuiz['completionStatus']>('Available');
@@ -202,7 +202,7 @@ export const QuizCentreView: React.FC = () => {
     <div>
       <PageHeader
         title="Daily Quiz Centre"
-        subtitle="Built-in single-attempt interactive quizzes & external quizzes. Student access requires teacher assignment AND ≥ 4/5 daily reward points."
+        subtitle="In-app single-attempt daily quizzes with live timer, score & mistake review. Unlocks automatically when daily reward points are ≥ 4/5."
         actions={
           role === 'teacher' ? (
             <button
@@ -382,14 +382,20 @@ export const QuizCentreView: React.FC = () => {
                         Locked: Requires ≥ 4/5 daily reward points on {formatShortDate(q.date)} (current: {rewardScore}).
                       </div>
                     )
-                  ) : q.isUnlockedForStudent ? (
-                    <button className="btn btn-emerald" onClick={() => handleOpenExternalQuiz(q)}>
-                      <ExternalLink size={15} /> Launch Quiz in New Tab
-                    </button>
+                    ) : q.externalUrl?.startsWith('http') ? (
+                    q.isUnlockedForStudent ? (
+                      <button className="btn btn-emerald" onClick={() => handleOpenExternalQuiz(q)}>
+                        <ExternalLink size={15} /> Launch External Quiz
+                      </button>
+                    ) : (
+                      <div style={{ fontSize: '0.84rem', color: 'var(--rose)', fontWeight: 600 }}>
+                        <Lock size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                        Locked: Requires ≥ 4/5 daily reward points on {formatShortDate(q.date)} (current: {rewardScore}).
+                      </div>
+                    )
                   ) : (
-                    <div style={{ fontSize: '0.84rem', color: 'var(--rose)', fontWeight: 600 }}>
-                      <Lock size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                      Locked: Requires ≥ 4/5 daily reward points on {formatShortDate(q.date)} (current: {rewardScore}).
+                    <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                      Quiz questions syncing — tap Refresh/Sync if needed.
                     </div>
                   )}
 
