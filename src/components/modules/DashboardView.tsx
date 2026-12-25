@@ -66,18 +66,18 @@ export const DashboardView: React.FC = () => {
   useEffect(() => {
     if (!role) return;
     Promise.all([
-      getMeetings(),
-      getTimetable(),
-      getHomeworkList(role),
-      getWeeklyTests(role),
-      getMockTests(role),
-      getRewards(role),
-      getQuizzes(role),
-      getLessonNotes(role),
-      getEnrichmentLectures(),
-      getSchoolUpdates(),
-      getNotifications(role),
-      getUnifiedMarks(role),
+      getMeetings().catch(() => []),
+      getTimetable().catch(() => []),
+      getHomeworkList(role).catch(() => []),
+      getWeeklyTests(role).catch(() => []),
+      getMockTests(role).catch(() => []),
+      getRewards(role).catch(() => []),
+      getQuizzes(role).catch(() => []),
+      getLessonNotes(role).catch(() => []),
+      getEnrichmentLectures().catch(() => []),
+      getSchoolUpdates().catch(() => []),
+      getNotifications(role).catch(() => []),
+      getUnifiedMarks(role).catch(() => []),
     ]).then(([m, tt, hw, wt, mt, rew, qz, ln, enr, su, notif, mk]) => {
       setMeetings(m);
       setTimetable(tt);

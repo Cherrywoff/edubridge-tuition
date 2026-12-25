@@ -289,7 +289,11 @@ export async function deleteTextbookPage(role: UserRole, pageId: string): Promis
 
 export async function getSchoolUpdates(): Promise<SchoolUpdate[]> {
   const list = await getAll<SchoolUpdate>('schoolUpdates');
-  return list.sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+  return list.sort((a, b) =>
+    (b.uploadedAt ?? (b as unknown as { createdAt?: string }).createdAt ?? '').localeCompare(
+      a.uploadedAt ?? (a as unknown as { createdAt?: string }).createdAt ?? ''
+    )
+  );
 }
 
 export async function createSchoolUpdate(
@@ -1311,7 +1315,7 @@ export async function getUnifiedMarks(role: UserRole): Promise<UnifiedMarkEntry[
   const entries: UnifiedMarkEntry[] = [];
 
   for (const h of hws) {
-    if (h.marksObtained !== null && h.maxMarks > 0) {
+    if (typeof h.marksObtained === 'number' && h.maxMarks > 0) {
       entries.push({
         id: h.id,
         sourceType: 'Homework',
@@ -1331,7 +1335,7 @@ export async function getUnifiedMarks(role: UserRole): Promise<UnifiedMarkEntry[
   }
 
   for (const w of wts) {
-    if (w.marksObtained !== null && w.totalMarks > 0) {
+    if (typeof w.marksObtained === 'number' && w.totalMarks > 0) {
       entries.push({
         id: w.id,
         sourceType: 'Weekly Test',
