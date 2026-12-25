@@ -1,15 +1,35 @@
-import React, { useEffect, useState } from 'react';
-import { ExternalLink, Gamepad2, Lock, Plus, Unlock } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Eye,
+  Gamepad2,
+  Lock,
+  Play,
+  Plus,
+  Unlock,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
   getQuizzes,
   launchStudentQuiz,
   QuizWithEligibility,
   saveDailyQuiz,
+  submitBuiltInQuizAttempt,
 } from '../../services/dataService';
-import { DailyQuiz } from '../../types';
+import { DailyQuiz, QuizAttemptRecord } from '../../types';
 import { DUBAI_TZ, formatShortDate, todayDateInTz } from '../../utils/time';
 import { Badge, EmptyState, PageHeader, StatusBadge } from '../common/UI';
+
+function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}m ${String(r).padStart(2, '0')}s`;
+}
 
 export const QuizCentreView: React.FC = () => {
   const { role, subjects, chapters, refreshAll, showToast, dataRevision } = useApp();
@@ -30,6 +50,21 @@ export const QuizCentreView: React.FC = () => {
   const [maxMarks, setMaxMarks] = useState('10');
   const [teacherRemarks, setTeacherRemarks] = useState('');
 
+  // Built-in interactive quiz runner state
+  const [activeQuiz, setActiveQuiz] = useState<QuizWithEligibility | null>(null);
+  const [isTeacherPreview, setIsTeacherPreview] = useState(false);
+  const [qIdx, setQIdx] = useState(0);
+  const [answers, setAnswers] = useState<number[]>([]);
+  const [qTimes, setQTimes] = useState<number[]>([]);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [startedAtIso, setStartedAtIso] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const lastTickRef = useRef<number>(0);
+
+  // Read-only Result & Mistakes Review modal
+  const [reviewQuiz, setReviewQuiz] = useState<QuizWithEligibility | null>(null);
+  const [mistakesOnly, setMistakesOnly] = useState(false);
+
   useEffect(() => {
     if (role) getQuizzes(role).then(setQuizzes);
   }, [role, dataRevision]);
@@ -45,6 +80,24 @@ export const QuizCentreView: React.FC = () => {
     }
   }, [subjectId, subjectChapters, chapterId]);
 
+  // Live 1-second timer while an interactive quiz is active
+  useEffect(() => {
+    if (!activeQuiz) return;
+    lastTickRef.current = Date.now();
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const delta = Math.max(1, Math.round((now - lastTickRef.current) / 1000));
+      lastTickRef.current = now;
+      setElapsedSec((s) => s + delta);
+      setQTimes((prev) => {
+        const copy = [...prev];
+        copy[qIdx] = (copy[qIdx] ?? 0) + delta;
+        return copy;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeQuiz, qIdx]);
+
   if (!role) return null;
 
   const subMap = new Map(subjects.map((s) => [s.id, s]));
@@ -52,7 +105,7 @@ export const QuizCentreView: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !externalUrl.trim()) return;
+    if (!title.trim()) return;
     try {
       await saveDailyQuiz(role, {
         id: editId,
@@ -61,7 +114,7 @@ export const QuizCentreView: React.FC = () => {
         chapterId,
         title,
         instructions,
-        externalUrl,
+        externalUrl: externalUrl.trim() || 'built-in',
         available,
         assignedToStudent,
         completionStatus,
@@ -82,7 +135,7 @@ export const QuizCentreView: React.FC = () => {
     }
   };
 
-  const handleOpenQuiz = async (q: QuizWithEligibility) => {
+  const handleOpenExternalQuiz = async (q: QuizWithEligibility) => {
     try {
       const url = await launchStudentQuiz(role, q.id);
       await refreshAll();
@@ -92,11 +145,64 @@ export const QuizCentreView: React.FC = () => {
     }
   };
 
+  const startBuiltInQuiz = (q: QuizWithEligibility, preview = false) => {
+    const qs = q.questions ?? [];
+    if (qs.length === 0) return;
+    setActiveQuiz(q);
+    setIsTeacherPreview(preview);
+    setQIdx(0);
+    setAnswers(Array(qs.length).fill(-1));
+    setQTimes(Array(qs.length).fill(0));
+    setElapsedSec(0);
+    setStartedAtIso(new Date().toISOString());
+  };
+
+  const handleSubmitBuiltIn = async () => {
+    if (!activeQuiz || submitting) return;
+    const qs = activeQuiz.questions ?? [];
+    const unanswered = answers.filter((a) => a === -1).length;
+    if (unanswered > 0 && !window.confirm(`You have ${unanswered} unanswered question(s). Submit quiz now?`)) {
+      return;
+    }
+
+    const attempt: QuizAttemptRecord = {
+      startedAt: startedAtIso || new Date().toISOString(),
+      submittedAt: new Date().toISOString(),
+      totalTimeSeconds: Math.max(1, elapsedSec),
+      answers,
+      questionTimesSeconds: qTimes,
+    };
+
+    if (isTeacherPreview) {
+      const previewScore = qs.reduce((acc, q, i) => acc + (answers[i] === q.correctIndex ? 1 : 0), 0);
+      showToast(`Teacher Preview Score: ${previewScore} / ${qs.length} (not saved).`, 'info');
+      setReviewQuiz({ ...activeQuiz, attempt, marksObtained: previewScore, maxMarks: qs.length });
+      setActiveQuiz(null);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const updated = await submitBuiltInQuizAttempt(role, activeQuiz.id, attempt);
+      await refreshAll();
+      showToast(`Quiz submitted! Score: ${updated.marksObtained} / ${updated.maxMarks}`, 'success');
+      setReviewQuiz({
+        ...activeQuiz,
+        ...updated,
+      });
+      setActiveQuiz(null);
+    } catch (err) {
+      showToast((err as Error).message, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
         title="Daily Quiz Centre"
-        subtitle="External Booklet / Blooket / Quizizz quizzes. Student access requires BOTH teacher assignment AND ≥ 4/5 daily reward points."
+        subtitle="Built-in single-attempt interactive quizzes & external quizzes. Student access requires teacher assignment AND ≥ 4/5 daily reward points."
         actions={
           role === 'teacher' ? (
             <button
@@ -118,7 +224,7 @@ export const QuizCentreView: React.FC = () => {
 
       {showForm && role === 'teacher' && (
         <form className="card" style={{ marginBottom: '1.25rem' }} onSubmit={handleSave}>
-          <h3 style={{ marginTop: 0 }}>{editId ? 'Edit Quiz Entry' : 'Assign External Quiz'}</h3>
+          <h3 style={{ marginTop: 0 }}>{editId ? 'Edit Quiz Entry' : 'Assign Quiz'}</h3>
           <div className="grid-3">
             <div className="form-group">
               <label className="form-label">Assignment Date (matched to Reward Points)</label>
@@ -140,11 +246,11 @@ export const QuizCentreView: React.FC = () => {
           <div className="grid-2">
             <div className="form-group">
               <label className="form-label">Quiz Title *</label>
-              <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Blooket Quadratic Rapid Fire" />
+              <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., MSCS Lesson 4 Quiz" />
             </div>
             <div className="form-group">
-              <label className="form-label">External Quiz URL *</label>
-              <input type="url" className="input" required value={externalUrl} onChange={(e) => setExternalUrl(e.target.value)} />
+              <label className="form-label">External Quiz URL (optional for built-in)</label>
+              <input type="text" className="input" value={externalUrl} onChange={(e) => setExternalUrl(e.target.value)} />
             </div>
           </div>
           <div className="form-group">
@@ -162,7 +268,7 @@ export const QuizCentreView: React.FC = () => {
             </div>
             <div className="form-group">
               <label className="form-label">Marks Obtained (optional)</label>
-              <input type="number" className="input" min={0} value={marksObtained} onChange={(e) => setMarksObtained(e.target.value)} />
+              <input type="number" className="input" min={0} step="0.5" value={marksObtained} onChange={(e) => setMarksObtained(e.target.value)} />
             </div>
             <div className="form-group">
               <label className="form-label">Max Marks</label>
@@ -196,6 +302,9 @@ export const QuizCentreView: React.FC = () => {
             const sub = subMap.get(q.subjectId);
             const ch = chMap.get(q.chapterId);
             const rewardScore = q.rewardForDate ? `${q.rewardForDate.totalPoints}/5` : 'Not Scored';
+            const isBuiltIn = Boolean(q.questions && q.questions.length > 0);
+            const hasAttempt = Boolean(q.attempt || (isBuiltIn && q.completionStatus === 'Completed'));
+
             return (
               <div key={q.id} className="card" style={{ borderColor: q.isUnlockedForStudent ? 'var(--emerald)' : 'var(--border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
@@ -203,6 +312,7 @@ export const QuizCentreView: React.FC = () => {
                     <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.35rem' }}>
                       <Badge variant="blue">{sub?.name}</Badge>
                       {ch && <Badge variant="slate">Ch {ch.number}</Badge>}
+                      {isBuiltIn && <Badge variant="violet">Built-In ({q.questions!.length}Q)</Badge>}
                       <Badge variant={q.isUnlockedForStudent ? 'green' : 'red'}>
                         {q.isUnlockedForStudent ? <><Unlock size={11} /> Unlocked ({rewardScore})</> : <><Lock size={11} /> Locked ({rewardScore})</>}
                       </Badge>
@@ -211,6 +321,9 @@ export const QuizCentreView: React.FC = () => {
                     <h3 style={{ margin: '0 0 0.25rem' }}>{q.title}</h3>
                     <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
                       Date: {formatShortDate(q.date)}
+                      {q.attempt && (
+                        <> • Time Taken: <strong>{formatDuration(q.attempt.totalTimeSeconds)}</strong></>
+                      )}
                     </div>
                   </div>
                   {role === 'teacher' && (
@@ -242,14 +355,35 @@ export const QuizCentreView: React.FC = () => {
 
                 {q.marksObtained !== null && (
                   <div style={{ padding: '0.5rem 0.7rem', background: 'var(--emerald-soft)', borderRadius: 8, fontSize: '0.86rem', marginBottom: '0.6rem' }}>
-                    <strong>Quiz Score: {q.marksObtained} / {q.maxMarks}</strong>
+                    <strong>Quiz Score: {q.marksObtained} / {q.maxMarks} ({Math.round((q.marksObtained / q.maxMarks) * 100)}%)</strong>
                     {q.teacherRemarks && <span> — {q.teacherRemarks}</span>}
                   </div>
                 )}
 
                 <div style={{ marginTop: '0.65rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  {q.isUnlockedForStudent ? (
-                    <button className="btn btn-emerald" onClick={() => handleOpenQuiz(q)}>
+                  {isBuiltIn ? (
+                    hasAttempt ? (
+                      <button
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                          setMistakesOnly(false);
+                          setReviewQuiz(q);
+                        }}
+                      >
+                        <Eye size={15} /> View Result &amp; Mistakes (Locked)
+                      </button>
+                    ) : q.isUnlockedForStudent ? (
+                      <button className="btn btn-emerald" onClick={() => startBuiltInQuiz(q, false)}>
+                        <Play size={15} /> Start Quiz ({q.questions!.length}Q • 1 Attempt Only)
+                      </button>
+                    ) : (
+                      <div style={{ fontSize: '0.84rem', color: 'var(--rose)', fontWeight: 600 }}>
+                        <Lock size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                        Locked: Requires ≥ 4/5 daily reward points on {formatShortDate(q.date)} (current: {rewardScore}).
+                      </div>
+                    )
+                  ) : q.isUnlockedForStudent ? (
+                    <button className="btn btn-emerald" onClick={() => handleOpenExternalQuiz(q)}>
                       <ExternalLink size={15} /> Launch Quiz in New Tab
                     </button>
                   ) : (
@@ -259,8 +393,13 @@ export const QuizCentreView: React.FC = () => {
                     </div>
                   )}
 
-                  {role === 'teacher' && !q.isUnlockedForStudent && (
-                    <button className="btn btn-outline btn-sm" onClick={() => handleOpenQuiz(q)}>
+                  {role === 'teacher' && isBuiltIn && !hasAttempt && (
+                    <button className="btn btn-outline btn-sm" onClick={() => startBuiltInQuiz(q, true)}>
+                      <Play size={13} /> Teacher Preview Quiz
+                    </button>
+                  )}
+                  {role === 'teacher' && !isBuiltIn && !q.isUnlockedForStudent && (
+                    <button className="btn btn-outline btn-sm" onClick={() => handleOpenExternalQuiz(q)}>
                       <ExternalLink size={13} /> Teacher Preview Link
                     </button>
                   )}
@@ -268,6 +407,240 @@ export const QuizCentreView: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Interactive Quiz Runner Modal */}
+      {activeQuiz && activeQuiz.questions && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 95,
+            background: 'rgba(2, 6, 23, 0.85)',
+            backdropFilter: 'blur(4px)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: '1rem',
+            overflowY: 'auto',
+          }}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: 680, maxHeight: '92vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: '0.75rem' }}>
+              <div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  {isTeacherPreview ? 'Teacher Preview Mode' : 'Single Attempt — Answers Lock on Submit'}
+                </div>
+                <h3 style={{ margin: 0 }}>{activeQuiz.title}</h3>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <Badge variant="amber">
+                  <Clock size={12} /> {formatDuration(elapsedSec)}
+                </Badge>
+                {isTeacherPreview && (
+                  <button className="btn btn-ghost btn-sm" onClick={() => setActiveQuiz(null)}>
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: '1rem' }}>
+              {activeQuiz.questions.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setQIdx(i)}
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 6,
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    border: i === qIdx ? '2px solid var(--primary)' : '1px solid var(--border)',
+                    background: answers[i] !== -1 ? 'var(--emerald-soft)' : 'var(--bg-subtle)',
+                    color: 'var(--text-primary)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+
+            {(() => {
+              const curr = activeQuiz.questions[qIdx];
+              return (
+                <div style={{ padding: '1rem', borderRadius: 12, background: 'var(--bg-subtle)', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '0.35rem' }}>
+                    Question {qIdx + 1} of {activeQuiz.questions.length} • Time on this Q: {qTimes[qIdx] ?? 0}s
+                  </div>
+                  <div style={{ fontSize: '1.08rem', fontWeight: 700, marginBottom: '0.9rem' }}>{curr.question}</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                    {curr.options.map((opt, optIdx) => {
+                      const selected = answers[qIdx] === optIdx;
+                      return (
+                        <button
+                          key={optIdx}
+                          type="button"
+                          onClick={() =>
+                            setAnswers((prev) => {
+                              const next = [...prev];
+                              next[qIdx] = optIdx;
+                              return next;
+                            })
+                          }
+                          style={{
+                            textAlign: 'left',
+                            padding: '0.72rem 0.95rem',
+                            borderRadius: 10,
+                            border: selected ? '2px solid var(--primary)' : '1px solid var(--border)',
+                            background: selected ? 'var(--primary-soft)' : 'var(--bg-card)',
+                            color: 'var(--text-primary)',
+                            fontWeight: selected ? 700 : 500,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <strong>{String.fromCharCode(65 + optIdx)}.</strong> {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={qIdx === 0}
+                onClick={() => setQIdx((i) => Math.max(0, i - 1))}
+              >
+                Previous
+              </button>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                {qIdx < activeQuiz.questions.length - 1 ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setQIdx((i) => Math.min(activeQuiz.questions!.length - 1, i + 1))}
+                  >
+                    Next Question
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-emerald"
+                    disabled={submitting}
+                    onClick={handleSubmitBuiltIn}
+                  >
+                    {submitting ? 'Submitting...' : 'Submit Quiz & Lock Attempt'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Read-Only Result & Mistakes Review Modal */}
+      {reviewQuiz && reviewQuiz.questions && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 95,
+            background: 'rgba(2, 6, 23, 0.85)',
+            backdropFilter: 'blur(4px)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: '1rem',
+            overflowY: 'auto',
+          }}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: 760, maxHeight: '92vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: '0.75rem' }}>
+              <div>
+                <h3 style={{ margin: 0 }}>{reviewQuiz.title} — Result &amp; Mistake Review</h3>
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                  Score: <strong>{reviewQuiz.marksObtained ?? 0} / {reviewQuiz.maxMarks}</strong>
+                  {reviewQuiz.attempt && (
+                    <> • Total Time: <strong>{formatDuration(reviewQuiz.attempt.totalTimeSeconds)}</strong></>
+                  )}
+                </div>
+              </div>
+              <button className="btn btn-ghost btn-sm" onClick={() => setReviewQuiz(null)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.9rem' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${!mistakesOnly ? 'btn-primary' : 'btn-outline'}`}
+                onClick={() => setMistakesOnly(false)}
+              >
+                All Questions ({reviewQuiz.questions.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${mistakesOnly ? 'btn-primary' : 'btn-outline'}`}
+                onClick={() => setMistakesOnly(true)}
+              >
+                Mistakes Only (
+                {reviewQuiz.attempt
+                  ? reviewQuiz.questions.filter((q, i) => reviewQuiz.attempt!.answers[i] !== q.correctIndex).length
+                  : 0}
+                )
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+              {reviewQuiz.questions.map((q, i) => {
+                const chosen = reviewQuiz.attempt?.answers[i] ?? -1;
+                const isCorrect = chosen === q.correctIndex;
+                if (mistakesOnly && isCorrect) return null;
+                const qSec = reviewQuiz.attempt?.questionTimesSeconds?.[i] ?? 0;
+
+                return (
+                  <div
+                    key={q.id || i}
+                    style={{
+                      padding: '0.75rem 0.9rem',
+                      borderRadius: 10,
+                      border: `1px solid ${isCorrect ? 'var(--emerald)' : 'var(--rose)'}`,
+                      background: 'var(--bg-subtle)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: '0.3rem' }}>
+                      <strong style={{ fontSize: '0.9rem' }}>
+                        {isCorrect ? <CheckCircle2 size={14} color="var(--emerald)" style={{ verticalAlign: 'middle', marginRight: 5 }} /> : <XCircle size={14} color="var(--rose)" style={{ verticalAlign: 'middle', marginRight: 5 }} />}
+                        Q{i + 1}. {q.question}
+                      </strong>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{qSec}s</span>
+                    </div>
+                    <div style={{ fontSize: '0.85rem', marginLeft: '1.2rem' }}>
+                      <div>
+                        Your Answer:{' '}
+                        <strong style={{ color: isCorrect ? 'var(--emerald)' : 'var(--rose)' }}>
+                          {chosen >= 0 ? q.options[chosen] : 'Not Answered'}
+                        </strong>
+                      </div>
+                      {!isCorrect && (
+                        <div>
+                          Correct Answer: <strong style={{ color: 'var(--emerald)' }}>{q.options[q.correctIndex]}</strong>
+                        </div>
+                      )}
+                      {q.explanation && (
+                        <div style={{ color: 'var(--text-secondary)', marginTop: 3 }}>{q.explanation}</div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
     </div>

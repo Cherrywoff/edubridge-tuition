@@ -260,6 +260,22 @@ export interface DailyReward {
   isDemo?: boolean;
 }
 
+export interface QuizQuestionItem {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation?: string;
+}
+
+export interface QuizAttemptRecord {
+  startedAt: string;
+  submittedAt: string;
+  totalTimeSeconds: number;
+  answers: number[];
+  questionTimesSeconds: number[];
+}
+
 export interface DailyQuiz {
   id: string;
   date: string; // YYYY-MM-DD
@@ -274,6 +290,8 @@ export interface DailyQuiz {
   marksObtained: number | null;
   maxMarks: number;
   teacherRemarks: string;
+  questions?: QuizQuestionItem[];
+  attempt?: QuizAttemptRecord | null;
   createdAt: string;
   isDemo?: boolean;
 }

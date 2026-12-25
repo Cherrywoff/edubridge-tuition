@@ -1043,6 +1043,8 @@ export async function saveDailyQuiz(
     marksObtained: input.marksObtained,
     maxMarks: Number(input.maxMarks) || 10,
     teacherRemarks: input.teacherRemarks.trim(),
+    questions: input.questions ?? existing?.questions,
+    attempt: input.attempt !== undefined ? input.attempt : existing?.attempt,
     createdAt: existing?.createdAt ?? nowUtcIso(),
   };
   await putItem('quizzes', quiz);
@@ -1079,11 +1081,73 @@ export async function launchStudentQuiz(role: UserRole, quizId: string): Promise
       marksObtained: target.marksObtained,
       maxMarks: target.maxMarks,
       teacherRemarks: target.teacherRemarks,
+      questions: target.questions,
+      attempt: target.attempt,
       createdAt: target.createdAt,
     } as DailyQuiz);
   }
   await logActivity(role, 'Opened Daily Quiz', 'Quiz Centre', target.title);
   return target.externalUrl;
+}
+
+export async function submitBuiltInQuizAttempt(
+  role: UserRole,
+  quizId: string,
+  attempt: NonNullable<DailyQuiz['attempt']>
+): Promise<DailyQuiz> {
+  const quizzes = await getQuizzes(role);
+  const target = quizzes.find((q) => q.id === quizId);
+  if (!target) throw new Error('Quiz not found.');
+  if (role === 'student' && !target.isUnlockedForStudent) {
+    throw new PermissionError('Quiz locked: Requires at least 4/5 daily reward points for that date.');
+  }
+  if (target.attempt || target.completionStatus === 'Completed') {
+    throw new Error('This quiz has already been attempted and locked (single attempt only).');
+  }
+  const qs = target.questions ?? [];
+  if (qs.length === 0) {
+    throw new Error('This quiz does not contain built-in questions.');
+  }
+
+  let correctCount = 0;
+  for (let i = 0; i < qs.length; i++) {
+    if (attempt.answers[i] === qs[i].correctIndex) correctCount++;
+  }
+  const maxMarks = target.maxMarks || qs.length;
+  const score = Math.round(((correctCount / qs.length) * maxMarks) * 10) / 10;
+
+  const updated: DailyQuiz = {
+    id: target.id,
+    date: target.date,
+    subjectId: target.subjectId,
+    chapterId: target.chapterId,
+    title: target.title,
+    instructions: target.instructions,
+    externalUrl: target.externalUrl,
+    available: target.available,
+    assignedToStudent: target.assignedToStudent,
+    completionStatus: 'Completed',
+    marksObtained: score,
+    maxMarks,
+    teacherRemarks: target.teacherRemarks,
+    questions: qs,
+    attempt,
+    createdAt: target.createdAt,
+  };
+  await putItem('quizzes', updated);
+  await logActivity(role, 'Completed Built-In Quiz', 'Quiz Centre', `${target.title} — ${score}/${maxMarks} in ${attempt.totalTimeSeconds}s`);
+  if (role === 'student') {
+    const mins = Math.floor(attempt.totalTimeSeconds / 60);
+    const secs = attempt.totalTimeSeconds % 60;
+    await notify(
+      'teacher',
+      'Daily Quiz Completed',
+      `Rudra completed "${target.title}": ${score}/${maxMarks} in ${mins}m ${secs}s.`,
+      'Quiz Centre',
+      'quizzes'
+    );
+  }
+  return updated;
 }
 
 // ==================== GOOGLE MEET SESSIONS ====================
