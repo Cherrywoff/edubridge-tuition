@@ -1043,6 +1043,7 @@ export async function saveDailyQuiz(
     marksObtained: input.marksObtained,
     maxMarks: Number(input.maxMarks) || 10,
     teacherRemarks: input.teacherRemarks.trim(),
+    privateTeacherRemarks: input.privateTeacherRemarks !== undefined ? input.privateTeacherRemarks.trim() : existing?.privateTeacherRemarks,
     questions: input.questions ?? existing?.questions,
     attempt: input.attempt !== undefined ? input.attempt : existing?.attempt,
     createdAt: existing?.createdAt ?? nowUtcIso(),

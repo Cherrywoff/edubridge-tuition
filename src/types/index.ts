@@ -290,6 +290,7 @@ export interface DailyQuiz {
   marksObtained: number | null;
   maxMarks: number;
   teacherRemarks: string;
+  privateTeacherRemarks?: string;
   questions?: QuizQuestionItem[];
   attempt?: QuizAttemptRecord | null;
   createdAt: string;

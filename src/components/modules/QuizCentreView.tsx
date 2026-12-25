@@ -65,6 +65,7 @@ export const QuizCentreView: React.FC = () => {
   const [reviewQuiz, setReviewQuiz] = useState<QuizWithEligibility | null>(null);
   const [mistakesOnly, setMistakesOnly] = useState(false);
   const [remarkDraft, setRemarkDraft] = useState('');
+  const [privateRemarkDraft, setPrivateRemarkDraft] = useState('');
   const [savingRemark, setSavingRemark] = useState(false);
 
   useEffect(() => {
@@ -328,7 +329,7 @@ export const QuizCentreView: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  {role === 'teacher' && (
+                  {role === 'teacher' && !isBuiltIn && (
                     <button
                       className="btn btn-outline btn-sm"
                       onClick={() => {
@@ -358,7 +359,10 @@ export const QuizCentreView: React.FC = () => {
                 {q.marksObtained !== null && (
                   <div style={{ padding: '0.5rem 0.7rem', background: 'var(--emerald-soft)', borderRadius: 8, fontSize: '0.86rem', marginBottom: '0.6rem' }}>
                     <strong>Quiz Score: {q.marksObtained} / {q.maxMarks} ({Math.round((q.marksObtained / q.maxMarks) * 100)}%)</strong>
-                    {q.teacherRemarks && <span> — {q.teacherRemarks}</span>}
+                    {q.teacherRemarks && <div style={{ marginTop: 3 }}><strong>Teacher Remark:</strong> {q.teacherRemarks}</div>}
+                    {role === 'teacher' && q.privateTeacherRemarks && (
+                      <div style={{ marginTop: 3, color: 'var(--amber)' }}><strong>Private Note (Hidden from Student):</strong> {q.privateTeacherRemarks}</div>
+                    )}
                   </div>
                 )}
 
@@ -370,10 +374,11 @@ export const QuizCentreView: React.FC = () => {
                         onClick={() => {
                           setMistakesOnly(false);
                           setRemarkDraft(q.teacherRemarks ?? '');
+                          setPrivateRemarkDraft(q.privateTeacherRemarks ?? '');
                           setReviewQuiz(q);
                         }}
                       >
-                        <Eye size={15} /> {role === 'teacher' ? 'View Student Report & Mistakes' : 'View Result & Mistakes'}
+                        <Eye size={15} /> {role === 'teacher' ? 'View Student Report & Remarks' : 'View Result & Mistakes'}
                       </button>
                     ) : role === 'teacher' ? (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -607,63 +612,82 @@ export const QuizCentreView: React.FC = () => {
               </button>
             </div>
 
+            {role === 'student' && reviewQuiz.teacherRemarks && (
+              <div style={{ marginBottom: '0.9rem', padding: '0.65rem 0.85rem', borderRadius: 10, background: 'var(--emerald-soft)', border: '1px solid var(--emerald)', fontSize: '0.88rem' }}>
+                <strong>Teacher Remark:</strong> {reviewQuiz.teacherRemarks}
+              </div>
+            )}
+
             {role === 'teacher' && reviewQuiz.attempt && (
               <div
                 style={{
                   marginBottom: '0.9rem',
-                  padding: '0.7rem 0.85rem',
+                  padding: '0.75rem 0.9rem',
                   borderRadius: 10,
                   background: 'var(--bg-subtle)',
                   border: '1px solid var(--border)',
                   display: 'flex',
-                  gap: '0.5rem',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
+                  flexDirection: 'column',
+                  gap: '0.55rem',
                 }}
               >
-                <input
-                  className="input"
-                  style={{ flex: '1 1 260px' }}
-                  placeholder="Add Teacher Analysis / Remark on this quiz..."
-                  value={remarkDraft}
-                  onChange={(e) => setRemarkDraft(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={savingRemark}
-                  onClick={async () => {
-                    setSavingRemark(true);
-                    try {
-                      await saveDailyQuiz(role, {
-                        id: reviewQuiz.id,
-                        date: reviewQuiz.date,
-                        subjectId: reviewQuiz.subjectId,
-                        chapterId: reviewQuiz.chapterId,
-                        title: reviewQuiz.title,
-                        instructions: reviewQuiz.instructions,
-                        externalUrl: reviewQuiz.externalUrl,
-                        available: reviewQuiz.available,
-                        assignedToStudent: reviewQuiz.assignedToStudent,
-                        completionStatus: reviewQuiz.completionStatus,
-                        marksObtained: reviewQuiz.marksObtained,
-                        maxMarks: reviewQuiz.maxMarks,
-                        teacherRemarks: remarkDraft,
-                        questions: reviewQuiz.questions,
-                        attempt: reviewQuiz.attempt,
-                      });
-                      await refreshAll();
-                      setReviewQuiz({ ...reviewQuiz, teacherRemarks: remarkDraft });
-                      showToast('Quiz remark saved.', 'success');
-                    } catch (err) {
-                      showToast((err as Error).message, 'error');
-                    } finally {
-                      setSavingRemark(false);
-                    }
-                  }}
-                >
-                  {savingRemark ? 'Saving...' : 'Save Remark'}
-                </button>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label" style={{ fontSize: '0.8rem' }}>Remark for Student (Where he is still weak / What to revise)</label>
+                  <input
+                    className="input"
+                    placeholder="Visible to student after you review..."
+                    value={remarkDraft}
+                    onChange={(e) => setRemarkDraft(e.target.value)}
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label" style={{ fontSize: '0.8rem', color: 'var(--amber)' }}>Private Teacher Note (Hidden from Student)</label>
+                  <input
+                    className="input"
+                    placeholder="Internal teacher-only observation..."
+                    value={privateRemarkDraft}
+                    onChange={(e) => setPrivateRemarkDraft(e.target.value)}
+                  />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={savingRemark}
+                    onClick={async () => {
+                      setSavingRemark(true);
+                      try {
+                        await saveDailyQuiz(role, {
+                          id: reviewQuiz.id,
+                          date: reviewQuiz.date,
+                          subjectId: reviewQuiz.subjectId,
+                          chapterId: reviewQuiz.chapterId,
+                          title: reviewQuiz.title,
+                          instructions: reviewQuiz.instructions,
+                          externalUrl: reviewQuiz.externalUrl,
+                          available: reviewQuiz.available,
+                          assignedToStudent: reviewQuiz.assignedToStudent,
+                          completionStatus: reviewQuiz.completionStatus,
+                          marksObtained: reviewQuiz.marksObtained,
+                          maxMarks: reviewQuiz.maxMarks,
+                          teacherRemarks: remarkDraft,
+                          privateTeacherRemarks: privateRemarkDraft,
+                          questions: reviewQuiz.questions,
+                          attempt: reviewQuiz.attempt,
+                        });
+                        await refreshAll();
+                        setReviewQuiz({ ...reviewQuiz, teacherRemarks: remarkDraft, privateTeacherRemarks: privateRemarkDraft });
+                        showToast('Quiz remarks saved.', 'success');
+                      } catch (err) {
+                        showToast((err as Error).message, 'error');
+                      } finally {
+                        setSavingRemark(false);
+                      }
+                    }}
+                  >
+                    {savingRemark ? 'Saving...' : 'Save Remarks'}
+                  </button>
+                </div>
               </div>
             )}
 
