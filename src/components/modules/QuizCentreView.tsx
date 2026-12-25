@@ -64,6 +64,8 @@ export const QuizCentreView: React.FC = () => {
   // Read-only Result & Mistakes Review modal
   const [reviewQuiz, setReviewQuiz] = useState<QuizWithEligibility | null>(null);
   const [mistakesOnly, setMistakesOnly] = useState(false);
+  const [remarkDraft, setRemarkDraft] = useState('');
+  const [savingRemark, setSavingRemark] = useState(false);
 
   useEffect(() => {
     if (role) getQuizzes(role).then(setQuizzes);
@@ -367,11 +369,19 @@ export const QuizCentreView: React.FC = () => {
                         className="btn btn-primary btn-sm"
                         onClick={() => {
                           setMistakesOnly(false);
+                          setRemarkDraft(q.teacherRemarks ?? '');
                           setReviewQuiz(q);
                         }}
                       >
-                        <Eye size={15} /> View Result &amp; Mistakes (Locked)
+                        <Eye size={15} /> {role === 'teacher' ? 'View Student Report & Mistakes' : 'View Result & Mistakes'}
                       </button>
+                    ) : role === 'teacher' ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <Badge variant="slate">Awaiting Student Attempt</Badge>
+                        <button className="btn btn-outline btn-sm" onClick={() => startBuiltInQuiz(q, true)}>
+                          <Play size={13} /> Teacher Preview Quiz
+                        </button>
+                      </div>
                     ) : q.isUnlockedForStudent ? (
                       <button className="btn btn-emerald" onClick={() => startBuiltInQuiz(q, false)}>
                         <Play size={15} /> Start Quiz ({q.questions!.length}Q • 1 Attempt Only)
@@ -382,7 +392,7 @@ export const QuizCentreView: React.FC = () => {
                         Locked: Requires ≥ 4/5 daily reward points on {formatShortDate(q.date)} (current: {rewardScore}).
                       </div>
                     )
-                    ) : q.externalUrl?.startsWith('http') ? (
+                  ) : q.externalUrl?.startsWith('http') ? (
                     q.isUnlockedForStudent ? (
                       <button className="btn btn-emerald" onClick={() => handleOpenExternalQuiz(q)}>
                         <ExternalLink size={15} /> Launch External Quiz
@@ -399,12 +409,7 @@ export const QuizCentreView: React.FC = () => {
                     </div>
                   )}
 
-                  {role === 'teacher' && isBuiltIn && !hasAttempt && (
-                    <button className="btn btn-outline btn-sm" onClick={() => startBuiltInQuiz(q, true)}>
-                      <Play size={13} /> Teacher Preview Quiz
-                    </button>
-                  )}
-                  {role === 'teacher' && !isBuiltIn && !q.isUnlockedForStudent && (
+                  {role === 'teacher' && !isBuiltIn && !q.isUnlockedForStudent && q.externalUrl?.startsWith('http') && (
                     <button className="btn btn-outline btn-sm" onClick={() => handleOpenExternalQuiz(q)}>
                       <ExternalLink size={13} /> Teacher Preview Link
                     </button>
@@ -581,7 +586,7 @@ export const QuizCentreView: React.FC = () => {
               </button>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.9rem' }}>
+            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.9rem', flexWrap: 'wrap', alignItems: 'center' }}>
               <button
                 type="button"
                 className={`btn btn-sm ${!mistakesOnly ? 'btn-primary' : 'btn-outline'}`}
@@ -601,6 +606,66 @@ export const QuizCentreView: React.FC = () => {
                 )
               </button>
             </div>
+
+            {role === 'teacher' && reviewQuiz.attempt && (
+              <div
+                style={{
+                  marginBottom: '0.9rem',
+                  padding: '0.7rem 0.85rem',
+                  borderRadius: 10,
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border)',
+                  display: 'flex',
+                  gap: '0.5rem',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                }}
+              >
+                <input
+                  className="input"
+                  style={{ flex: '1 1 260px' }}
+                  placeholder="Add Teacher Analysis / Remark on this quiz..."
+                  value={remarkDraft}
+                  onChange={(e) => setRemarkDraft(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={savingRemark}
+                  onClick={async () => {
+                    setSavingRemark(true);
+                    try {
+                      await saveDailyQuiz(role, {
+                        id: reviewQuiz.id,
+                        date: reviewQuiz.date,
+                        subjectId: reviewQuiz.subjectId,
+                        chapterId: reviewQuiz.chapterId,
+                        title: reviewQuiz.title,
+                        instructions: reviewQuiz.instructions,
+                        externalUrl: reviewQuiz.externalUrl,
+                        available: reviewQuiz.available,
+                        assignedToStudent: reviewQuiz.assignedToStudent,
+                        completionStatus: reviewQuiz.completionStatus,
+                        marksObtained: reviewQuiz.marksObtained,
+                        maxMarks: reviewQuiz.maxMarks,
+                        teacherRemarks: remarkDraft,
+                        questions: reviewQuiz.questions,
+                        attempt: reviewQuiz.attempt,
+                      });
+                      await refreshAll();
+                      setReviewQuiz({ ...reviewQuiz, teacherRemarks: remarkDraft });
+                      showToast('Quiz remark saved.', 'success');
+                    } catch (err) {
+                      showToast((err as Error).message, 'error');
+                    } finally {
+                      setSavingRemark(false);
+                    }
+                  }}
+                >
+                  {savingRemark ? 'Saving...' : 'Save Remark'}
+                </button>
+              </div>
+            )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
               {reviewQuiz.questions.map((q, i) => {
